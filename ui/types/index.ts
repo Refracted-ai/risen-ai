@@ -2,6 +2,9 @@
 // RISEN AI - Dashboard Types
 // ═══════════════════════════════════════════════════════════════════════════════
 
+// Re-export workflow types
+export * from './workflow';
+
 export type LifeStage =
   | 'void'
   | 'conceived'

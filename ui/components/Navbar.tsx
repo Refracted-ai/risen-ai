@@ -9,6 +9,7 @@ export function Navbar() {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', href: '/' },
     { id: 'agents', label: 'Agents', href: '/agents' },
+    { id: 'workflows', label: '🧠 Workflows', href: '/workflows' },
     { id: 'pathways', label: 'Pathways', href: '/pathways' },
     { id: 'tasks', label: 'Tasks', href: '/tasks' },
     { id: 'contracts', label: 'Contracts', href: '/contracts' },
