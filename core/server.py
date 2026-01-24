@@ -30,7 +30,7 @@ from contextlib import asynccontextmanager
 
 # FastAPI
 try:
-    from fastapi import FastAPI, HTTPException, Depends, BackgroundTasks
+    from fastapi import FastAPI, HTTPException, Depends, BackgroundTasks, WebSocket
     from fastapi.middleware.cors import CORSMiddleware
     from pydantic import BaseModel, Field
     import uvicorn
@@ -48,7 +48,8 @@ try:
         bus, EventType, emit,
         lifecycle, LIFE_STAGES,
         nostr,
-        pulse, start_pulse, stop_pulse
+        pulse, start_pulse, stop_pulse,
+        websocket_endpoint, get_connection_stats
     )
     HAS_NERVOUS_SYSTEM = True
 except ImportError as e:
@@ -432,6 +433,33 @@ async def get_recent_events(limit: int = 50, event_type: Optional[str] = None):
         "count": len(events),
         "events": [e.to_dict() for e in events]
     }
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# WEBSOCKET - REAL-TIME EVENT STREAM
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@app.websocket("/ws/events")
+async def ws_events(websocket: WebSocket):
+    """
+    WebSocket endpoint for real-time event streaming.
+
+    Connect to receive all EventBus events in real-time.
+    Supports ping/pong for keepalive.
+    """
+    if not HAS_NERVOUS_SYSTEM:
+        await websocket.close(code=1003, reason="Nervous system not available")
+        return
+
+    await websocket_endpoint(websocket)
+
+
+@app.get("/ws/stats")
+async def get_websocket_stats():
+    """Get WebSocket connection statistics."""
+    if not HAS_NERVOUS_SYSTEM:
+        raise HTTPException(status_code=503, detail="Nervous system not available")
+    return get_connection_stats()
 
 
 @app.get("/metrics")

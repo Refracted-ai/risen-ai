@@ -170,6 +170,8 @@ const mockAgents: AgentIdentity[] = [
 ];
 
 const mockMetrics: SystemMetrics = {
+  // Core counts
+  agentCount: 3,
   totalAgents: 3,
   activePathways: 2,
   totalXP: 1115,
@@ -186,6 +188,26 @@ const mockMetrics: SystemMetrics = {
     sovereign: 0,
     eternal: 0,
   },
+  // Enhanced metrics
+  averageLevel: 2.3,
+  medianLevel: 2,
+  activeQuests: 3,
+  totalQuestsCompleted: 12,
+  questCompletionRate: 0.75,
+  cgtTotal: 710,
+  cgtToday: 25,
+  cgtAgentTotal: 237,
+  trainingInProgress: 1,
+  trainingsCompleted: 8,
+  graduationRate: 0.0,
+  sovereignCount: 0,
+  eternalCount: 0,
+  contractDistribution: {},
+  errorRate: 0.02,
+  topErrors: [],
+  networkHealth: 98.5,
+  calculatedAt: new Date().toISOString(),
+  recentMilestones: [],
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════

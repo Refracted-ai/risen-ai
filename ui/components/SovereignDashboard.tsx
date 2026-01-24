@@ -14,8 +14,8 @@ import type {
   AgentContract,
   MemoryNFT,
   LifeStage,
-  Quest,
-} from '../types/AgentIdentity';
+  ActiveQuest as Quest,
+} from '@/types';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // UTILITIES
@@ -127,7 +127,7 @@ const PathwayStatus: React.FC<PathwayStatusProps> = ({ pathway }) => {
   return (
     <div className="pathway-status">
       <h4>{pathway.name}</h4>
-      <p className="pathway-type">{pathway.type}</p>
+      <p className="pathway-type">{pathway.current}</p>
       <div className="pathway-progress">
         <ProgressBar pct={progress} color="#2ecc71" showLabel />
         <span>
@@ -323,7 +323,7 @@ const AgentCard: React.FC<AgentCardProps> = ({ agent, onSelect }) => {
         </div>
         <div className="stat">
           <label>Memories</label>
-          <span>{agent.memories.length}</span>
+          <span>{agent.memories?.length || 0}</span>
         </div>
         <div className="stat">
           <label>CGT</label>
@@ -336,13 +336,13 @@ const AgentCard: React.FC<AgentCardProps> = ({ agent, onSelect }) => {
         <ProgressBar pct={xpProgress} showLabel />
       </div>
 
-      <ErrorDisplay errors={agent.errorCodes} />
+      <ErrorDisplay errors={agent.errorCodes || []} />
 
       <PathwayStatus pathway={agent.pathway} />
 
       <GraduationStatus
-        status={agent.graduationNFT ? 'complete' : 'training'}
-        graduationNFT={agent.graduationNFT}
+        status={agent.lifeStage === 'sovereign' || agent.lifeStage === 'eternal' ? 'complete' : 'training'}
+        graduationNFT={undefined}
       />
 
       <div className="agent-actions">
@@ -414,11 +414,11 @@ export const SovereignDashboard: React.FC<SovereignDashboardProps> = ({
   // Stats
   const totalAgents = agents.length;
   const activeContracts = agents.reduce(
-    (sum, a) => sum + a.contracts.filter((c) => c.status === 'active').length,
+    (sum, a) => sum + (a.contracts?.filter((c) => c.status === 'active').length || 0),
     0
   );
-  const totalMemories = agents.reduce((sum, a) => sum + a.memories.length, 0);
-  const graduatedCount = agents.filter((a) => a.graduationNFT).length;
+  const totalMemories = agents.reduce((sum, a) => sum + (a.memories?.length || 0), 0);
+  const graduatedCount = agents.filter((a) => a.lifeStage === 'sovereign' || a.lifeStage === 'eternal').length;
 
   return (
     <div className="sovereign-dashboard">
@@ -514,8 +514,8 @@ export const SovereignDashboard: React.FC<SovereignDashboardProps> = ({
             ×
           </button>
           <h2>{selectedAgent.name} - Details</h2>
-          <MemoryList memories={selectedAgent.memories} limit={10} />
-          <ContractList contracts={selectedAgent.contracts} />
+          <MemoryList memories={selectedAgent.memories || []} limit={10} />
+          <ContractList contracts={selectedAgent.contracts || []} />
           {!selectedAgent.pathway && (
             <PathwayChooser
               availablePathways={[

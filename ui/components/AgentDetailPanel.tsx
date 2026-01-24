@@ -114,10 +114,10 @@ export function AgentDetailPanel({ agent, onClose }: AgentDetailPanelProps) {
           <div className="panel-section">
             <h3>🌱 Evolution Progress</h3>
             <div className="evolution-info">
-              <p>Next Stage: <strong>{agent.evolution.next_stage?.toUpperCase()}</strong></p>
+              <p>Next Stage: <strong>{agent.evolution?.next_stage?.toUpperCase() || 'UNKNOWN'}</strong></p>
               <div className="requirements">
-                {Object.entries(agent.evolution.requirements_for_next || {}).map(([key, required]) => {
-                  const current = agent.evolution.current_progress?.[key] || 0;
+                {Object.entries(agent.evolution?.requirements_for_next || {}).map(([key, required]) => {
+                  const current = agent.evolution?.current_progress?.[key] || 0;
                   const complete = current >= (required as number);
                   return (
                     <div key={key} className={`requirement ${complete ? 'complete' : ''}`}>

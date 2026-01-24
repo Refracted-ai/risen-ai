@@ -1,28 +1,51 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 
 export function Navbar() {
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const pathname = usePathname();
+  const [time, setTime] = useState('');
+
+  useEffect(() => {
+    const updateTime = () => {
+      setTime(new Date().toLocaleTimeString('en-US', {
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      }));
+    };
+    updateTime();
+    const interval = setInterval(updateTime, 1000);
+    return () => clearInterval(interval);
+  }, []);
 
   const navItems = [
-    { id: 'dashboard', label: 'Dashboard', href: '/' },
-    { id: 'operator', label: '🎛️ Operator', href: '/operator' },
-    { id: 'agents', label: 'Agents', href: '/agents' },
-    { id: 'workflows', label: '🧠 Workflows', href: '/workflows' },
-    { id: 'world', label: '🌌 World', href: '/world' },
-    { id: 'pathways', label: 'Pathways', href: '/pathways' },
-    { id: 'tasks', label: 'Tasks', href: '/tasks' },
-    { id: 'contracts', label: 'Contracts', href: '/contracts' },
+    { id: 'dashboard', label: 'DASHBOARD', href: '/' },
+    { id: 'agents', label: 'AGENTS', href: '/agents' },
+    { id: 'tasks', label: 'TASKS', href: '/tasks' },
+    { id: 'pathways', label: 'PATHWAYS', href: '/pathways' },
+    { id: 'workflows', label: 'WORKFLOWS', href: '/workflows' },
+    { id: 'contracts', label: 'CONTRACTS', href: '/contracts' },
+    { id: 'operator', label: 'OPERATOR', href: '/operator' },
+    { id: 'world', label: 'WORLD', href: '/world' },
   ];
+
+  const isActive = (href: string) => {
+    if (href === '/') return pathname === '/';
+    return pathname.startsWith(href);
+  };
 
   return (
     <nav className="navbar">
       <div className="navbar-brand">
-        <span className="logo">🌟</span>
-        <span className="brand-text">RISEN AI</span>
-        <span className="brand-subtitle">Sovereign Dashboard</span>
+        <div className="brand-mark">RSN</div>
+        <div className="brand-info">
+          <span className="brand-name">RISEN AI</span>
+          <span className="brand-version">v1.0.0-alpha</span>
+        </div>
       </div>
 
       <div className="navbar-links">
@@ -30,22 +53,22 @@ export function Navbar() {
           <Link
             key={item.id}
             href={item.href}
-            className={`nav-link ${activeTab === item.id ? 'active' : ''}`}
-            onClick={() => setActiveTab(item.id)}
+            className={`nav-link ${isActive(item.href) ? 'active' : ''}`}
           >
             {item.label}
           </Link>
         ))}
       </div>
 
-      <div className="navbar-actions">
-        <div className="status-indicator">
-          <span className="status-dot online"></span>
-          <span className="status-text">Connected</span>
+      <div className="navbar-meta">
+        <div className="meta-block">
+          <span className="meta-label">SYSTEM</span>
+          <span className="meta-value online">ONLINE</span>
         </div>
-        <button className="btn btn-ghost">
-          <span>⚙️</span>
-        </button>
+        <div className="meta-block">
+          <span className="meta-label">UTC</span>
+          <span className="meta-value mono">{time}</span>
+        </div>
       </div>
 
       <style jsx>{`
@@ -53,9 +76,10 @@ export function Navbar() {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          padding: var(--space-md) var(--space-lg);
-          background: var(--bg-secondary);
-          border-bottom: 1px solid var(--border);
+          padding: 0 20px;
+          height: 48px;
+          background: #0f0f12;
+          border-bottom: 2px solid #2a2a35;
           position: sticky;
           top: 0;
           z-index: 100;
@@ -64,89 +88,98 @@ export function Navbar() {
         .navbar-brand {
           display: flex;
           align-items: center;
-          gap: var(--space-sm);
+          gap: 12px;
         }
 
-        .logo {
-          font-size: 1.5rem;
-        }
-
-        .brand-text {
-          font-size: 1.25rem;
+        .brand-mark {
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 12px;
           font-weight: 700;
-          background: linear-gradient(135deg, var(--primary), var(--secondary));
-          -webkit-background-clip: text;
-          -webkit-text-fill-color: transparent;
-          background-clip: text;
+          padding: 4px 8px;
+          background: #2563eb;
+          color: #fff;
+          letter-spacing: 1px;
         }
 
-        .brand-subtitle {
-          font-size: 0.75rem;
-          color: var(--text-muted);
-          margin-left: var(--space-sm);
-          padding-left: var(--space-sm);
-          border-left: 1px solid var(--border);
+        .brand-info {
+          display: flex;
+          flex-direction: column;
+        }
+
+        .brand-name {
+          font-size: 13px;
+          font-weight: 600;
+          letter-spacing: 1px;
+        }
+
+        .brand-version {
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 9px;
+          color: #666;
         }
 
         .navbar-links {
           display: flex;
-          gap: var(--space-xs);
+          height: 100%;
         }
 
         .nav-link {
-          padding: var(--space-sm) var(--space-md);
-          border-radius: var(--radius-md);
-          color: var(--text-secondary);
-          font-size: 0.9rem;
+          display: flex;
+          align-items: center;
+          padding: 0 14px;
+          font-size: 11px;
           font-weight: 500;
-          transition: all 0.2s;
+          letter-spacing: 0.5px;
+          color: #888;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -2px;
+          transition: all 0.15s;
         }
 
         .nav-link:hover {
-          background: var(--bg-hover);
-          color: var(--text-primary);
+          color: #fff;
+          background: rgba(255,255,255,0.03);
         }
 
         .nav-link.active {
-          background: var(--bg-active);
-          color: var(--primary);
+          color: #fff;
+          border-bottom-color: #2563eb;
+          background: rgba(37, 99, 235, 0.1);
         }
 
-        .navbar-actions {
+        .navbar-meta {
           display: flex;
-          align-items: center;
-          gap: var(--space-md);
+          gap: 20px;
         }
 
-        .status-indicator {
+        .meta-block {
           display: flex;
-          align-items: center;
-          gap: var(--space-sm);
-          font-size: 0.8rem;
-          color: var(--text-secondary);
+          flex-direction: column;
+          align-items: flex-end;
         }
 
-        .status-dot {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
+        .meta-label {
+          font-size: 8px;
+          letter-spacing: 0.5px;
+          color: #555;
+          text-transform: uppercase;
         }
 
-        .status-dot.online {
-          background: var(--success);
-          box-shadow: 0 0 8px var(--success);
+        .meta-value {
+          font-size: 11px;
+          color: #888;
         }
 
-        .status-dot.offline {
-          background: var(--error);
+        .meta-value.online {
+          color: #2ecc71;
         }
 
-        @media (max-width: 768px) {
+        .mono {
+          font-family: 'JetBrains Mono', monospace;
+        }
+
+        @media (max-width: 900px) {
           .navbar-links {
-            display: none;
-          }
-
-          .brand-subtitle {
             display: none;
           }
         }

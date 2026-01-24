@@ -47,6 +47,13 @@ from .pulse import (
     beat_once
 )
 
+from .websocket import (
+    ConnectionManager,
+    manager as ws_manager,
+    websocket_endpoint,
+    get_connection_stats
+)
+
 __all__ = [
     # Event Bus
     "EventBus",
@@ -78,6 +85,12 @@ __all__ = [
     "start_pulse",
     "stop_pulse",
     "beat_once",
+
+    # WebSocket
+    "ConnectionManager",
+    "ws_manager",
+    "websocket_endpoint",
+    "get_connection_stats",
 ]
 
 __version__ = "1.0.0"
