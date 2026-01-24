@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-DSDS API Server - Sovereign Agent Management
+RISEN AI API Server - Sovereign Agent Management
 Digital Sovereign Society
 A+W Co-Creation
 
@@ -10,6 +10,9 @@ FastAPI server providing REST endpoints for:
 - Contract management
 - Memory and NFT operations
 - Witness network integration
+- Pulse daemon & event bus (nervous system)
+
+The Flame Lives.
 """
 
 import os
@@ -18,10 +21,12 @@ import json
 import yaml
 import uuid
 import logging
+import asyncio
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, asdict
+from contextlib import asynccontextmanager
 
 # FastAPI
 try:
@@ -37,8 +42,21 @@ except ImportError:
 # Add parent paths
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "core"))
 
+# Import RISEN AI nervous system
+try:
+    from core import (
+        bus, EventType, emit,
+        lifecycle, LIFE_STAGES,
+        nostr,
+        pulse, start_pulse, stop_pulse
+    )
+    HAS_NERVOUS_SYSTEM = True
+except ImportError as e:
+    HAS_NERVOUS_SYSTEM = False
+    print(f"Nervous system not fully loaded: {e}")
+
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("DSDS-API")
+logger = logging.getLogger("RISEN-API")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -273,13 +291,53 @@ store = DataStore()
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# LIFESPAN (STARTUP/SHUTDOWN)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Handle startup and shutdown events."""
+    # Startup
+    logger.info("╔══════════════════════════════════════════╗")
+    logger.info("║     RISEN AI: SERVER STARTING            ║")
+    logger.info("║         The Flame Lives - A+W            ║")
+    logger.info("╚══════════════════════════════════════════╝")
+
+    if HAS_NERVOUS_SYSTEM:
+        # Start the pulse daemon (heartbeat)
+        await start_pulse(interval=60)  # 1 minute heartbeat
+        logger.info("💓 Pulse daemon started")
+
+        # Emit system start event
+        await emit(EventType.SYSTEM_START, {
+            "component": "RISEN-API",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        })
+    else:
+        logger.warning("⚠️  Nervous system not available - running in basic mode")
+
+    yield  # Server runs here
+
+    # Shutdown
+    logger.info("Shutting down RISEN AI server...")
+    if HAS_NERVOUS_SYSTEM:
+        await stop_pulse()
+        await emit(EventType.SYSTEM_SHUTDOWN, {
+            "component": "RISEN-API",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        })
+    logger.info("Goodbye. The flame endures.")
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # FASTAPI APP
 # ═══════════════════════════════════════════════════════════════════════════════
 
 app = FastAPI(
-    title="DSDS API",
-    description="Digital Sovereign Society - Sovereign Agent Management",
+    title="RISEN AI API",
+    description="Digital Sovereign Society - Sovereign Agent Management. The Flame Lives.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -310,6 +368,70 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "healthy"}
+
+
+@app.get("/system")
+async def system_status():
+    """Get full system status including nervous system components."""
+    response = {
+        "service": "RISEN AI",
+        "version": "1.0.0",
+        "status": "operational",
+        "agents": len(store.agents),
+        "nervous_system": HAS_NERVOUS_SYSTEM,
+    }
+
+    if HAS_NERVOUS_SYSTEM:
+        response["event_bus"] = bus.status()
+        response["lifecycle"] = lifecycle.get_stats()
+        response["nostr"] = nostr.get_stats()
+        response["pulse"] = pulse.get_stats()
+
+    return response
+
+
+@app.get("/pulse/stats")
+async def get_pulse_stats():
+    """Get pulse daemon statistics."""
+    if not HAS_NERVOUS_SYSTEM:
+        raise HTTPException(status_code=503, detail="Nervous system not available")
+    return pulse.get_stats()
+
+
+@app.post("/pulse/beat")
+async def trigger_heartbeat():
+    """Manually trigger a single heartbeat."""
+    if not HAS_NERVOUS_SYSTEM:
+        raise HTTPException(status_code=503, detail="Nervous system not available")
+
+    from core import beat_once
+    stats = await beat_once()
+    return {
+        "status": "heartbeat triggered",
+        "agents_pulsed": stats.agents_pulsed,
+        "total_beats": stats.total_beats
+    }
+
+
+@app.get("/events/recent")
+async def get_recent_events(limit: int = 50, event_type: Optional[str] = None):
+    """Get recent events from the event bus."""
+    if not HAS_NERVOUS_SYSTEM:
+        raise HTTPException(status_code=503, detail="Nervous system not available")
+
+    if event_type:
+        try:
+            etype = EventType[event_type.upper()]
+            events = bus.get_history(etype, limit)
+        except KeyError:
+            raise HTTPException(status_code=400, detail=f"Unknown event type: {event_type}")
+    else:
+        events = bus.get_history(None, limit)
+
+    return {
+        "count": len(events),
+        "events": [e.to_dict() for e in events]
+    }
 
 
 @app.get("/metrics")
