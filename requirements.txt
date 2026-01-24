@@ -1,0 +1,11 @@
+# RISEN AI - Python Dependencies
+# ================================
+# Install with: pip install -r requirements.txt
+
+# Cryptographic identity (secp256k1 for Nostr compatibility)
+coincurve>=18.0.0
+
+# Future dependencies for full stack
+# websockets>=12.0    # Real-time communication
+# aiohttp>=3.9.0      # Async HTTP client
+# python-dotenv>=1.0  # Environment configuration

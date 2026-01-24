@@ -1,3 +1,8 @@
+# Private Keys (NEVER commit)
+*.key
+.*.key
+data/agents/.*.key
+
 # Dependencies
 node_modules/
 .pnpm-store/
