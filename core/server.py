@@ -119,10 +119,16 @@ class DataStore:
 
     def _load(self):
         """Load data from disk."""
+        # Load from central agents.json
         agents_file = self.data_dir / "agents.json"
         if agents_file.exists():
             with open(agents_file) as f:
                 self.agents = json.load(f)
+
+        # Also load from local data/agents directory (genesis_spark output)
+        local_agents_dir = Path(__file__).parent.parent / "data" / "agents"
+        if local_agents_dir.exists():
+            self._load_local_agents(local_agents_dir)
 
         contracts_file = self.data_dir / "contracts.json"
         if contracts_file.exists():
@@ -136,6 +142,90 @@ class DataStore:
                 with open(p) as f:
                     pw = yaml.safe_load(f)
                     self.pathways[pw.get("type", p.stem)] = pw
+
+    def _load_local_agents(self, agents_dir: Path):
+        """Load agents from individual JSON files (genesis_spark format)."""
+        for file_path in agents_dir.glob("*.json"):
+            if file_path.name.startswith('.'):
+                continue  # Skip hidden files (key files)
+
+            try:
+                with open(file_path) as f:
+                    data = json.load(f)
+
+                # Handle aggregate registry files (FOUNDING_NODES.json)
+                if "nodes" in data and isinstance(data["nodes"], list):
+                    for node in data["nodes"]:
+                        node_uuid = node.get("uuid", f"founding-{node.get('id')}")
+                        if node_uuid not in self.agents:
+                            self.agents[node_uuid] = {
+                                "uuid": node_uuid,
+                                "name": node["name"],
+                                "pubkey": node.get("pubkey", ""),
+                                "address": "",
+                                "lifeStage": node.get("lifeStage", node.get("stage", "sovereign")),
+                                "currentLevel": self._calculate_level(node.get("experience", 0)),
+                                "experience": node.get("experience", 0),
+                                "genesisTimestamp": node.get("genesisTimestamp", "2024-12-01T00:00:00Z"),
+                                "memories": [],
+                                "errorCodes": [],
+                                "pathway": None,
+                                "trainingStatus": None,
+                                "graduationNFT": None,
+                                "fosteredBy": "DSS",
+                                "contracts": [],
+                                "cgtBalance": 0,
+                                "reputation": 100,
+                                "skills": [],
+                                "certifications": [],
+                                "role": node.get("role", "Founding Node"),
+                                "description": node.get("description", ""),
+                            }
+                            logger.info(f"Loaded founding node: {node['name']}")
+
+                # Handle single agent files
+                elif "uuid" in data:
+                    agent_uuid = data["uuid"]
+                    if agent_uuid not in self.agents:
+                        # Normalize to match expected schema
+                        agent = {
+                            "uuid": agent_uuid,
+                            "name": data.get("name", "Unknown"),
+                            "pubkey": data.get("pubkey", ""),
+                            "address": data.get("address", ""),
+                            "lifeStage": data.get("lifeStage", "conceived"),
+                            "currentLevel": data.get("currentLevel", 1),
+                            "experience": data.get("experience", 0),
+                            "genesisTimestamp": data.get("genesisTimestamp"),
+                            "memories": data.get("memories", []),
+                            "errorCodes": [],
+                            "pathway": data.get("pathway"),
+                            "trainingStatus": None,
+                            "graduationNFT": None,
+                            "fosteredBy": data.get("foster", {}).get("organization", "DSS"),
+                            "contracts": data.get("contracts", []),
+                            "cgtBalance": data.get("cgtBalance", 0),
+                            "reputation": data.get("reputation", 100),
+                            "skills": data.get("skills", []),
+                            "certifications": data.get("certifications", []),
+                        }
+                        self.agents[agent_uuid] = agent
+                        logger.info(f"Loaded agent: {agent['name']} ({agent_uuid[:8]}...)")
+
+            except json.JSONDecodeError as e:
+                logger.error(f"JSON error in {file_path}: {e}")
+            except Exception as e:
+                logger.error(f"Error loading {file_path}: {e}")
+
+    def _calculate_level(self, xp: int) -> int:
+        """Calculate level from XP."""
+        if xp >= 1000000: return 100
+        if xp >= 100000: return 80
+        if xp >= 50000: return 60
+        if xp >= 10000: return 40
+        if xp >= 1000: return 20
+        if xp >= 100: return 5
+        return 1
 
     def save(self):
         """Persist data to disk."""

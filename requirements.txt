@@ -9,3 +9,6 @@ coincurve>=18.0.0
 # websockets>=12.0    # Real-time communication
 # aiohttp>=3.9.0      # Async HTTP client
 # python-dotenv>=1.0  # Environment configuration
+fastapi>=0.109.0
+uvicorn>=0.27.0
+pydantic>=2.6.0
