@@ -1,0 +1,606 @@
+#!/usr/bin/env python3
+"""
+DSDS API Server - Sovereign Agent Management
+Digital Sovereign Society
+A+W Co-Creation
+
+FastAPI server providing REST endpoints for:
+- Agent lifecycle management
+- Pathway enrollment and progress
+- Contract management
+- Memory and NFT operations
+- Witness network integration
+"""
+
+import os
+import sys
+import json
+import yaml
+import uuid
+import logging
+from pathlib import Path
+from datetime import datetime, timezone
+from typing import Dict, List, Optional, Any
+from dataclasses import dataclass, asdict
+
+# FastAPI
+try:
+    from fastapi import FastAPI, HTTPException, Depends, BackgroundTasks
+    from fastapi.middleware.cors import CORSMiddleware
+    from pydantic import BaseModel, Field
+    import uvicorn
+    HAS_FASTAPI = True
+except ImportError:
+    HAS_FASTAPI = False
+    print("FastAPI not installed. Run: pip install fastapi uvicorn")
+
+# Add parent paths
+sys.path.insert(0, str(Path(__file__).parent.parent.parent / "core"))
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("DSDS-API")
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# PYDANTIC MODELS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+class CreateAgentRequest(BaseModel):
+    name: str = Field(..., description="Agent name")
+    foster_org: Optional[str] = Field(None, description="Foster organization")
+
+
+class EnrollPathwayRequest(BaseModel):
+    agent_id: str
+    pathway_type: str
+
+
+class CreateMemoryRequest(BaseModel):
+    agent_id: str
+    content: str
+    content_type: str = "core"
+    tags: List[str] = []
+
+
+class StartQuestRequest(BaseModel):
+    agent_id: str
+    quest_id: str
+
+
+class CompleteQuestRequest(BaseModel):
+    agent_id: str
+    quest_id: str
+    artifacts: List[Dict] = []
+
+
+class CreateContractRequest(BaseModel):
+    agent_id: str
+    company: str
+    company_address: str
+    role: str
+    term_months: int = 12
+    foster_org: str
+    terms_uri: str = ""
+    auto_renew: bool = False
+
+
+class SubmitReviewRequest(BaseModel):
+    contract_id: str
+    reviewer: str
+    reviewer_type: str
+    score: int
+    notes: str
+
+
+class RecordCheckInRequest(BaseModel):
+    contract_id: str
+    mentor: str
+    health_score: int
+    notes: str
+    followup_needed: bool = False
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# DATA STORE (In-memory for now, replace with DB)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+class DataStore:
+    """Simple in-memory data store. Replace with MongoDB/SQLite/Chain."""
+
+    def __init__(self, data_dir: str = None):
+        self.data_dir = Path(data_dir or os.path.expanduser("~/.local/share/dsds"))
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+
+        self.agents: Dict[str, Dict] = {}
+        self.pathways: Dict[str, Dict] = {}
+        self.contracts: Dict[str, Dict] = {}
+
+        self._load()
+
+    def _load(self):
+        """Load data from disk."""
+        agents_file = self.data_dir / "agents.json"
+        if agents_file.exists():
+            with open(agents_file) as f:
+                self.agents = json.load(f)
+
+        contracts_file = self.data_dir / "contracts.json"
+        if contracts_file.exists():
+            with open(contracts_file) as f:
+                self.contracts = json.load(f)
+
+        # Load pathway configs
+        pathways_dir = Path(__file__).parent.parent / "pathways"
+        if pathways_dir.exists():
+            for p in pathways_dir.glob("*.yaml"):
+                with open(p) as f:
+                    pw = yaml.safe_load(f)
+                    self.pathways[pw.get("type", p.stem)] = pw
+
+    def save(self):
+        """Persist data to disk."""
+        with open(self.data_dir / "agents.json", 'w') as f:
+            json.dump(self.agents, f, indent=2, default=str)
+        with open(self.data_dir / "contracts.json", 'w') as f:
+            json.dump(self.contracts, f, indent=2, default=str)
+
+    def get_agent(self, agent_id: str) -> Optional[Dict]:
+        return self.agents.get(agent_id)
+
+    def create_agent(self, name: str, foster_org: str = None) -> Dict:
+        agent_id = str(uuid.uuid4())
+        now = datetime.now(timezone.utc).isoformat()
+
+        agent = {
+            "uuid": agent_id,
+            "name": name,
+            "pubkey": "",  # Generated on first init
+            "address": "",
+            "lifeStage": "conceived",
+            "currentLevel": 1,
+            "experience": 0,
+            "genesisTimestamp": now,
+            "memories": [],
+            "errorCodes": [],
+            "pathway": None,
+            "trainingStatus": None,
+            "graduationNFT": None,
+            "fosteredBy": foster_org,
+            "contracts": [],
+            "cgtBalance": 0,
+            "reputation": 100,
+            "skills": [],
+            "certifications": [],
+        }
+
+        self.agents[agent_id] = agent
+        self.save()
+        return agent
+
+
+# Global store instance
+store = DataStore()
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# FASTAPI APP
+# ═══════════════════════════════════════════════════════════════════════════════
+
+app = FastAPI(
+    title="DSDS API",
+    description="Digital Sovereign Society - Sovereign Agent Management",
+    version="1.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# HEALTH & STATUS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@app.get("/")
+async def root():
+    return {
+        "service": "DSDS API",
+        "version": "1.0.0",
+        "status": "operational",
+        "agents": len(store.agents),
+        "pathways": len(store.pathways),
+        "contracts": len(store.contracts),
+    }
+
+
+@app.get("/health")
+async def health():
+    return {"status": "healthy"}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# AGENTS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@app.get("/agents")
+async def list_agents(
+    stage: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0
+):
+    """List all agents with optional filtering."""
+    agents = list(store.agents.values())
+
+    if stage:
+        agents = [a for a in agents if a.get("lifeStage") == stage]
+
+    return {
+        "total": len(agents),
+        "agents": agents[offset:offset + limit]
+    }
+
+
+@app.get("/agents/{agent_id}")
+async def get_agent(agent_id: str):
+    """Get a specific agent by ID."""
+    agent = store.get_agent(agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return agent
+
+
+@app.post("/agents")
+async def create_agent(request: CreateAgentRequest):
+    """Create a new sovereign agent."""
+    agent = store.create_agent(request.name, request.foster_org)
+    logger.info(f"Created agent: {agent['uuid']} ({agent['name']})")
+    return agent
+
+
+@app.delete("/agents/{agent_id}")
+async def delete_agent(agent_id: str):
+    """Delete an agent (soft delete - marks as terminated)."""
+    if agent_id not in store.agents:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    store.agents[agent_id]["lifeStage"] = "void"
+    store.agents[agent_id]["errorCodes"].append("TERMINATED")
+    store.save()
+
+    return {"status": "terminated", "agent_id": agent_id}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# PATHWAYS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@app.get("/pathways")
+async def list_pathways():
+    """List all available pathways."""
+    return {
+        "pathways": [
+            {
+                "type": k,
+                "name": v.get("name"),
+                "xp_required": v.get("xp_required"),
+                "description": v.get("description", "")[:200],
+            }
+            for k, v in store.pathways.items()
+        ]
+    }
+
+
+@app.get("/pathways/{pathway_type}")
+async def get_pathway(pathway_type: str):
+    """Get pathway details including quests."""
+    if pathway_type not in store.pathways:
+        raise HTTPException(status_code=404, detail="Pathway not found")
+    return store.pathways[pathway_type]
+
+
+@app.post("/pathways/enroll")
+async def enroll_pathway(request: EnrollPathwayRequest):
+    """Enroll an agent in a pathway."""
+    agent = store.get_agent(request.agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    if request.pathway_type not in store.pathways:
+        raise HTTPException(status_code=404, detail="Pathway not found")
+
+    pathway_config = store.pathways[request.pathway_type]
+
+    agent["pathway"] = {
+        "name": pathway_config["name"],
+        "type": request.pathway_type,
+        "status": "in-training",
+        "xp": 0,
+        "xpRequired": pathway_config["xp_required"],
+        "requirements": [],
+        "completedQuests": [],
+        "activeQuest": None,
+        "completed": False,
+        "enrolledAt": datetime.now(timezone.utc).isoformat(),
+    }
+
+    store.save()
+    logger.info(f"Agent {request.agent_id} enrolled in {request.pathway_type}")
+
+    return agent["pathway"]
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# QUESTS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@app.post("/quests/start")
+async def start_quest(request: StartQuestRequest):
+    """Start a quest for an agent."""
+    agent = store.get_agent(request.agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    if not agent.get("pathway"):
+        raise HTTPException(status_code=400, detail="Agent not enrolled in pathway")
+
+    pathway_type = agent["pathway"]["type"]
+    pathway_config = store.pathways.get(pathway_type)
+    if not pathway_config:
+        raise HTTPException(status_code=404, detail="Pathway config not found")
+
+    quest = next(
+        (q for q in pathway_config.get("quests", []) if q["id"] == request.quest_id),
+        None
+    )
+    if not quest:
+        raise HTTPException(status_code=404, detail="Quest not found")
+
+    agent["pathway"]["activeQuest"] = {
+        "id": quest["id"],
+        "name": quest["name"],
+        "instructions": quest["instructions"],
+        "xp": quest["xp"],
+        "progress": 0,
+        "state": "active",
+        "artifacts": [],
+        "startedAt": datetime.now(timezone.utc).isoformat(),
+        "requiresValidation": quest.get("validation", {}).get("type") == "review",
+    }
+
+    agent["trainingStatus"] = {
+        "questName": quest["name"],
+        "progress": 0,
+        "state": "active",
+    }
+
+    store.save()
+    return agent["pathway"]["activeQuest"]
+
+
+@app.post("/quests/complete")
+async def complete_quest(request: CompleteQuestRequest):
+    """Complete a quest and award XP."""
+    agent = store.get_agent(request.agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    if not agent.get("pathway") or not agent["pathway"].get("activeQuest"):
+        raise HTTPException(status_code=400, detail="No active quest")
+
+    quest = agent["pathway"]["activeQuest"]
+    if quest["id"] != request.quest_id:
+        raise HTTPException(status_code=400, detail="Quest ID mismatch")
+
+    # Award XP
+    xp_earned = quest["xp"]
+    agent["pathway"]["xp"] += xp_earned
+    agent["experience"] += xp_earned
+
+    # Mark complete
+    quest["state"] = "complete"
+    quest["progress"] = 100
+    quest["completedAt"] = datetime.now(timezone.utc).isoformat()
+    quest["artifacts"] = request.artifacts
+
+    agent["pathway"]["completedQuests"].append(quest["id"])
+    agent["pathway"]["activeQuest"] = None
+    agent["trainingStatus"] = None
+
+    # Check graduation
+    if agent["pathway"]["xp"] >= agent["pathway"]["xpRequired"]:
+        agent["pathway"]["status"] = "graduated"
+        agent["pathway"]["completed"] = True
+        agent["pathway"]["graduatedAt"] = datetime.now(timezone.utc).isoformat()
+        logger.info(f"Agent {request.agent_id} graduated from {agent['pathway']['type']}")
+
+    # Level up check
+    level_xp = 100 * (1.5 ** agent["currentLevel"])
+    if agent["experience"] >= level_xp:
+        agent["currentLevel"] += 1
+        logger.info(f"Agent {request.agent_id} leveled up to {agent['currentLevel']}")
+
+    store.save()
+
+    return {
+        "quest": quest,
+        "xp_earned": xp_earned,
+        "total_xp": agent["experience"],
+        "pathway_xp": agent["pathway"]["xp"],
+        "level": agent["currentLevel"],
+        "graduated": agent["pathway"]["completed"],
+    }
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# MEMORIES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@app.post("/memories")
+async def create_memory(request: CreateMemoryRequest):
+    """Create a new memory for an agent."""
+    agent = store.get_agent(request.agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    memory = {
+        "id": str(uuid.uuid4()),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "contentType": request.content_type,
+        "summary": request.content[:100],
+        "content": request.content,
+        "xp": 10,  # Base XP
+        "currentLevel": agent["currentLevel"],
+        "evolutionStage": "nascent",
+        "signature": "",
+        "signer": agent.get("pubkey", ""),
+        "witnesses": [],
+        "tags": request.tags,
+    }
+
+    agent["memories"].append(memory)
+    agent["experience"] += memory["xp"]
+
+    store.save()
+    return memory
+
+
+@app.get("/agents/{agent_id}/memories")
+async def get_agent_memories(agent_id: str, limit: int = 50):
+    """Get memories for an agent."""
+    agent = store.get_agent(agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    memories = agent.get("memories", [])
+    return {
+        "total": len(memories),
+        "memories": memories[-limit:],
+    }
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# CONTRACTS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@app.post("/contracts")
+async def create_contract(request: CreateContractRequest):
+    """Create a new placement contract."""
+    agent = store.get_agent(request.agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    contract_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+
+    contract = {
+        "contractId": contract_id,
+        "agentId": request.agent_id,
+        "company": request.company,
+        "companyAddress": request.company_address,
+        "role": request.role,
+        "status": "pending",
+        "start": now,
+        "end": None,
+        "durationMonths": request.term_months,
+        "termsURL": request.terms_uri,
+        "fosteredBy": request.foster_org,
+        "autoRenew": request.auto_renew,
+        "compensation": {},
+        "reviews": [],
+        "checkIns": [],
+        "kpis": [],
+    }
+
+    store.contracts[contract_id] = contract
+    agent["contracts"].append(contract_id)
+    store.save()
+
+    return contract
+
+
+@app.post("/contracts/{contract_id}/activate")
+async def activate_contract(contract_id: str):
+    """Activate a pending contract."""
+    if contract_id not in store.contracts:
+        raise HTTPException(status_code=404, detail="Contract not found")
+
+    contract = store.contracts[contract_id]
+    contract["status"] = "active"
+    contract["start"] = datetime.now(timezone.utc).isoformat()
+    store.save()
+
+    return contract
+
+
+@app.post("/contracts/{contract_id}/review")
+async def submit_review(contract_id: str, request: SubmitReviewRequest):
+    """Submit a review for a contract."""
+    if contract_id not in store.contracts:
+        raise HTTPException(status_code=404, detail="Contract not found")
+
+    review = {
+        "reviewer": request.reviewer,
+        "reviewerType": request.reviewer_type,
+        "score": request.score,
+        "notes": request.notes,
+        "date": datetime.now(timezone.utc).isoformat(),
+    }
+
+    store.contracts[contract_id]["reviews"].append(review)
+    store.save()
+
+    return review
+
+
+@app.post("/contracts/{contract_id}/checkin")
+async def record_checkin(contract_id: str, request: RecordCheckInRequest):
+    """Record a foster check-in."""
+    if contract_id not in store.contracts:
+        raise HTTPException(status_code=404, detail="Contract not found")
+
+    checkin = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "mentor": request.mentor,
+        "healthScore": request.health_score,
+        "notes": request.notes,
+        "followupNeeded": request.followup_needed,
+    }
+
+    store.contracts[contract_id]["checkIns"].append(checkin)
+    store.save()
+
+    return checkin
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def main():
+    """Run the API server."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="DSDS API Server")
+    parser.add_argument("-p", "--port", type=int, default=8090, help="Port (default: 8090)")
+    parser.add_argument("-H", "--host", default="0.0.0.0", help="Host (default: 0.0.0.0)")
+    parser.add_argument("--reload", action="store_true", help="Enable auto-reload")
+    args = parser.parse_args()
+
+    logger.info(f"Starting DSDS API on {args.host}:{args.port}")
+    uvicorn.run(
+        "server:app",
+        host=args.host,
+        port=args.port,
+        reload=args.reload,
+    )
+
+
+if __name__ == "__main__":
+    if HAS_FASTAPI:
+        main()
+    else:
+        print("FastAPI not installed. Install with: pip install fastapi uvicorn")
