@@ -8,11 +8,37 @@ import type { AgentIdentity } from '@/types';
 interface AgentDashboardProps {
   agents: AgentIdentity[];
   loading: boolean;
+  onAgentSelect?: (agent: AgentIdentity | null) => void;
+  selectedAgent?: AgentIdentity | null;
 }
 
-export function AgentDashboard({ agents, loading }: AgentDashboardProps) {
-  const [selectedAgent, setSelectedAgent] = useState<AgentIdentity | null>(null);
+export function AgentDashboard({
+  agents,
+  loading,
+  onAgentSelect,
+  selectedAgent: externalSelectedAgent,
+}: AgentDashboardProps) {
+  const [internalSelectedAgent, setInternalSelectedAgent] = useState<AgentIdentity | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
+  // Use external selection if provided, otherwise use internal
+  const selectedAgent = externalSelectedAgent !== undefined ? externalSelectedAgent : internalSelectedAgent;
+
+  const handleAgentClick = (agent: AgentIdentity) => {
+    if (onAgentSelect) {
+      onAgentSelect(agent);
+    } else {
+      setInternalSelectedAgent(agent);
+    }
+  };
+
+  const handleClose = () => {
+    if (onAgentSelect) {
+      onAgentSelect(null);
+    } else {
+      setInternalSelectedAgent(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -97,7 +123,7 @@ export function AgentDashboard({ agents, loading }: AgentDashboardProps) {
           <AgentCard
             key={agent.uuid}
             agent={agent}
-            onClick={() => setSelectedAgent(agent)}
+            onClick={() => handleAgentClick(agent)}
             selected={selectedAgent?.uuid === agent.uuid}
           />
         ))}
@@ -106,7 +132,7 @@ export function AgentDashboard({ agents, loading }: AgentDashboardProps) {
       {selectedAgent && (
         <AgentDetailPanel
           agent={selectedAgent}
-          onClose={() => setSelectedAgent(null)}
+          onClose={handleClose}
         />
       )}
 

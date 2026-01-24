@@ -121,12 +121,13 @@ export function Navbar() {
         .navbar-links {
           display: flex;
           height: 100%;
+          gap: 8px;
         }
 
         .nav-link {
           display: flex;
           align-items: center;
-          padding: 0 14px;
+          padding: 0 16px;
           font-size: 11px;
           font-weight: 500;
           letter-spacing: 0.5px;
@@ -134,6 +135,19 @@ export function Navbar() {
           border-bottom: 2px solid transparent;
           margin-bottom: -2px;
           transition: all 0.15s;
+          border-radius: 4px 4px 0 0;
+          position: relative;
+        }
+
+        .nav-link:not(:last-child)::after {
+          content: '';
+          position: absolute;
+          right: -5px;
+          top: 50%;
+          transform: translateY(-50%);
+          height: 16px;
+          width: 1px;
+          background: #333;
         }
 
         .nav-link:hover {
