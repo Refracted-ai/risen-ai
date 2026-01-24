@@ -5,6 +5,9 @@
 // Re-export workflow types
 export * from './workflow';
 
+// Re-export sovereign world types
+export * from './sovereign';
+
 export type LifeStage =
   | 'void'
   | 'conceived'
