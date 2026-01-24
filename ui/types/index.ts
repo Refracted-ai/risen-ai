@@ -125,7 +125,9 @@ export interface AgentIdentity {
 }
 
 export interface SystemMetrics {
-  totalAgents: number;
+  // Core counts
+  agentCount: number;
+  totalAgents: number;  // Alias for compatibility
   activePathways: number;
   totalXP: number;
   totalCGT: number;
@@ -133,6 +135,136 @@ export interface SystemMetrics {
   pendingTasks: number;
   graduatedAgents: number;
   stageDistribution: Record<LifeStage, number>;
+
+  // Enhanced metrics
+  averageLevel: number;
+  medianLevel: number;
+  activeQuests: number;
+  totalQuestsCompleted: number;
+  questCompletionRate: number;
+  cgtTotal: number;
+  cgtToday: number;
+  cgtAgentTotal: number;
+  trainingInProgress: number;
+  trainingsCompleted: number;
+  graduationRate: number;
+  sovereignCount: number;
+  eternalCount: number;
+  contractDistribution: Record<string, number>;
+  errorRate: number;
+  topErrors: { code: string; count: number }[];
+  networkHealth: number;
+  calculatedAt: string;
+  recentMilestones: MilestoneSummary[];
+}
+
+export interface MilestoneSummary {
+  id: string;
+  agentUuid: string;
+  agentName: string;
+  milestone: string;
+  timestamp: string;
+  xpAwarded: number;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PROGRESS STATE - Agent Evolution Tracking
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export interface ProgressState {
+  agentUuid: string;
+  level: number;
+  experience: number;
+  nextLevelXP: number;
+  levelProgress: number;
+  questsCompleted: number;
+  questsFailed: number;
+  questsActive: number;
+  milestones: string[];
+  stage: LifeStage;
+  lastStageChange: string;
+  previousStage?: LifeStage;
+  unlocked: string[];
+  pendingUnlocks: PendingUnlock[];
+  trainingStatus: 'uninitiated' | 'in-training' | 'mastered' | 'graduated';
+  contractStatus: 'none' | 'pending' | 'employed' | 'released';
+  lifetimeCGT: number;
+  currentCGT: number;
+  reputation: number;
+  streaks: {
+    dailyActivity: number;
+    weeklyConsistency: number;
+    monthlyMastery: number;
+    lastActivityDate: string;
+  };
+  wellness: {
+    healthScore: number;
+    lastCheckIn: string;
+    concerns: string[];
+    recommendations: string[];
+  };
+}
+
+export interface PendingUnlock {
+  feature: string;
+  requiredLevel: number;
+  requiredXP: number;
+  currentProgress: number;
+  additionalRequirements?: string[];
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// TRAINING PIPELINE
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export interface TrainingPipeline {
+  agentUuid: string;
+  pathway: string;
+  pathwayName: string;
+  questList: TrainingQuest[];
+  activeQuestIndex: number;
+  active: boolean;
+  startedAt: string;
+  completedAt?: string;
+  mentor?: string;
+  mentorName?: string;
+  reviewScore?: number;
+  xpEarned: number;
+  xpRequired: number;
+  graduated: boolean;
+  graduationNFTId?: string;
+  error?: {
+    code: string;
+    message: string;
+    questId?: string;
+    timestamp: string;
+  };
+}
+
+export interface TrainingQuest {
+  id: string;
+  name: string;
+  description: string;
+  xpValue: number;
+  status: 'pending' | 'in-progress' | 'submitted' | 'reviewed' | 'completed' | 'failed';
+  startedAt?: string;
+  completedAt?: string;
+  evidence?: string[];
+  witnesses?: string[];
+  review?: {
+    reviewerUuid: string;
+    reviewerName: string;
+    score: number;
+    feedback: string;
+    witnesses: string[];
+    timestamp: string;
+    approved: boolean;
+  };
+  error?: string;
+  retryCount: number;
+  maxRetries: number;
+  dependencies?: string[];
+  optional: boolean;
 }
 
 export interface Task {

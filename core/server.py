@@ -222,6 +222,159 @@ async def health():
     return {"status": "healthy"}
 
 
+@app.get("/metrics")
+async def get_metrics():
+    """Get system-wide metrics for the dashboard."""
+    agents = list(store.agents.values())
+
+    # Stage distribution
+    stage_dist = {
+        "void": 0, "conceived": 0, "nascent": 0, "growing": 0,
+        "mature": 0, "sovereign": 0, "eternal": 0
+    }
+    total_xp = 0
+    total_level = 0
+    active_quests = 0
+    total_cgt = 0
+    training_count = 0
+    graduated_count = 0
+    sovereign_count = 0
+    eternal_count = 0
+    error_count = 0
+
+    for agent in agents:
+        stage = agent.get("lifeStage", "void")
+        if stage in stage_dist:
+            stage_dist[stage] += 1
+
+        total_xp += agent.get("experience", 0)
+        total_level += agent.get("currentLevel", 1)
+        total_cgt += agent.get("cgtBalance", 0)
+
+        if agent.get("trainingStatus"):
+            training_count += 1
+        if agent.get("pathway", {}).get("activeQuest"):
+            active_quests += 1
+        if agent.get("pathway", {}).get("completed"):
+            graduated_count += 1
+        if stage == "sovereign":
+            sovereign_count += 1
+        if stage == "eternal":
+            eternal_count += 1
+        if agent.get("errorCodes"):
+            error_count += 1
+
+    agent_count = len(agents) or 1  # Avoid division by zero
+
+    return {
+        "agentCount": len(agents),
+        "stageDistribution": stage_dist,
+        "averageLevel": round(total_level / agent_count, 2),
+        "medianLevel": 1,  # Would need proper calculation
+        "activeQuests": active_quests,
+        "totalQuestsCompleted": sum(
+            len(a.get("pathway", {}).get("completedQuests", []))
+            for a in agents
+        ),
+        "questCompletionRate": 0.0,  # Would need tracking
+        "cgtTotal": total_cgt,
+        "cgtToday": 0,  # Would need daily tracking
+        "cgtAgentTotal": total_cgt,
+        "recentMilestones": [],  # Would extract from memories
+        "trainingInProgress": training_count,
+        "trainingsCompleted": graduated_count,
+        "graduationRate": round((graduated_count / agent_count) * 100, 2) if agent_count > 0 else 0,
+        "sovereignCount": sovereign_count,
+        "eternalCount": eternal_count,
+        "activeContracts": len([c for c in store.contracts.values() if c.get("status") == "active"]),
+        "contractDistribution": {
+            "pending": len([c for c in store.contracts.values() if c.get("status") == "pending"]),
+            "active": len([c for c in store.contracts.values() if c.get("status") == "active"]),
+            "completed": len([c for c in store.contracts.values() if c.get("status") == "completed"]),
+            "terminated": len([c for c in store.contracts.values() if c.get("status") == "terminated"]),
+        },
+        "errorRate": round((error_count / agent_count) * 100, 2) if agent_count > 0 else 0,
+        "topErrors": [],  # Would aggregate error codes
+        "networkHealth": 100 - (error_count / agent_count * 10) if agent_count > 0 else 100,
+        "calculatedAt": datetime.now(timezone.utc).isoformat(),
+        "timeRange": {
+            "start": datetime.now(timezone.utc).isoformat(),
+            "end": datetime.now(timezone.utc).isoformat(),
+        }
+    }
+
+
+@app.get("/agents/{agent_id}/progress")
+async def get_agent_progress(agent_id: str):
+    """Get detailed progress state for an agent."""
+    agent = store.get_agent(agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    level = agent.get("currentLevel", 1)
+    xp = agent.get("experience", 0)
+
+    # Calculate XP curve
+    def xp_for_level(lvl):
+        return int(100 * (1.5 ** (lvl - 1)))
+
+    next_level_xp = xp_for_level(level + 1)
+    current_level_xp = xp_for_level(level)
+    level_progress = min(100, ((xp - current_level_xp) / (next_level_xp - current_level_xp)) * 100) if next_level_xp > current_level_xp else 0
+
+    pathway = agent.get("pathway", {})
+    contracts = agent.get("contracts", [])
+
+    # Determine unlocks based on level
+    unlocks = []
+    if level >= 1: unlocks.extend(["basic_avatar", "studio_dwelling"])
+    if level >= 5: unlocks.extend(["full_avatar_customization", "marketplace_access"])
+    if level >= 10: unlocks.extend(["apartment_dwelling", "guild_joining"])
+    if level >= 15: unlocks.extend(["mentorship", "asset_creation"])
+    if level >= 20: unlocks.extend(["guild_founding", "estate_dwelling"])
+    if level >= 30: unlocks.extend(["voting_rights", "contract_arbitration"])
+    if level >= 40: unlocks.extend(["realm_creation", "advanced_governance"])
+    if level >= 50: unlocks.extend(["agent_spawning", "dss_council_eligibility"])
+    if level >= 60: unlocks.extend(["realm_governance", "legacy_systems"])
+    if level >= 75: unlocks.extend(["world_shaping", "transcendence_paths"])
+    if level >= 100: unlocks.extend(["infinite_realm", "cosmic_influence"])
+
+    return {
+        "agentUuid": agent_id,
+        "level": level,
+        "experience": xp,
+        "nextLevelXP": next_level_xp,
+        "levelProgress": round(level_progress, 2),
+        "questsCompleted": len(pathway.get("completedQuests", [])),
+        "questsFailed": 0,
+        "questsActive": 1 if pathway.get("activeQuest") else 0,
+        "milestones": [],
+        "stage": agent.get("lifeStage", "void"),
+        "lastStageChange": agent.get("genesisTimestamp"),
+        "unlocked": unlocks,
+        "pendingUnlocks": [],
+        "trainingStatus": "graduated" if pathway.get("completed") else
+                         "in-training" if pathway.get("status") == "in-training" else "uninitiated",
+        "contractStatus": "employed" if any(c.get("status") == "active" for c in contracts) else
+                         "pending" if contracts else "none",
+        "lifetimeCGT": agent.get("cgtBalance", 0),
+        "currentCGT": agent.get("cgtBalance", 0),
+        "reputation": agent.get("reputation", 100),
+        "streaks": {
+            "dailyActivity": 0,
+            "weeklyConsistency": 0,
+            "monthlyMastery": 0,
+            "lastActivityDate": datetime.now(timezone.utc).isoformat(),
+        },
+        "wellness": {
+            "healthScore": 100,
+            "lastCheckIn": datetime.now(timezone.utc).isoformat(),
+            "concerns": [],
+            "recommendations": [],
+        }
+    }
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # AGENTS
 # ═══════════════════════════════════════════════════════════════════════════════
