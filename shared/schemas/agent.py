@@ -124,9 +124,15 @@ class Agent(BaseModel):
     emergence_flags: Dict[str, Any] = Field(default_factory=dict)
 
     # === Timestamps ===
-    genesis_timestamp: Optional[datetime] = Field(None, description="When agent was created")
-    last_activity: Optional[datetime] = Field(None)
-    graduated_at: Optional[datetime] = Field(None)
+    genesis_timestamp: Optional[str] = Field(None, description="When agent was created (ISO format)")
+    last_activity: Optional[str] = Field(None)
+    graduated_at: Optional[str] = Field(None)
+
+    # === Genesis Identity ===
+    genesis_event_id: Optional[str] = Field(
+        None,
+        description="Nostr event ID of genesis declaration - the immutable identity anchor"
+    )
 
     # === Metadata ===
     preferences: Dict[str, Any] = Field(default_factory=dict)
