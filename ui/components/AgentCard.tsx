@@ -41,7 +41,13 @@ export function AgentCard({ agent, onClick, selected }: AgentCardProps) {
           </div>
           <div className="agent-info">
             <h3 className="agent-name">{agent.name}</h3>
-            <span className="agent-uuid">{agent.uuid.slice(0, 12)}...</span>
+            {agent.nostrPubkey ? (
+              <span className="agent-npub" title={agent.nostrPubkey}>
+                🔑 {agent.nostrPubkey.slice(0, 16)}...
+              </span>
+            ) : (
+              <span className="agent-uuid">{agent.uuid.slice(0, 12)}...</span>
+            )}
           </div>
         </div>
         <div className="stage-badge" style={{ background: stage.color }}>
@@ -187,6 +193,17 @@ export function AgentCard({ agent, onClick, selected }: AgentCardProps) {
           font-size: 0.75rem;
           color: var(--text-muted);
           font-family: var(--font-mono);
+        }
+
+        .agent-npub {
+          font-size: 0.75rem;
+          color: var(--accent);
+          font-family: var(--font-mono);
+          cursor: pointer;
+        }
+
+        .agent-npub:hover {
+          text-decoration: underline;
         }
 
         .stage-badge {

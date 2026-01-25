@@ -2,6 +2,11 @@
 Intention: Agent lifecycle management endpoints.
            CRUD operations for sovereign agent identity with event sourcing.
 
+           Now with full Nostr Identity Genesis integration:
+           - Each agent gets a Nostr keypair (nsec/npub)
+           - Genesis event published to Nostr network
+           - Identity anchored for all future posts
+
 Lineage: Per Aletheia's IMPLEMENTATION_FRAMEWORK Section 2.3.
          Uses canonical schemas from /shared/schemas/agent.py
 
@@ -15,7 +20,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, BackgroundTasks
 from pydantic import BaseModel, Field
 
 # Import canonical schemas
@@ -23,6 +28,14 @@ import sys
 sys.path.insert(0, "/home/n0t/risen-ai")
 from shared.schemas.agent import Agent, AgentStage, AgentLevel, AgentType
 from shared.utils import generate_keypair, pubkey_to_address, log_event
+
+# Import Identity Genesis and Token Economy services
+from ..services import (
+    IdentityGenesisService,
+    genesis_service,
+    token_economy,
+    ActionType,
+)
 
 router = APIRouter()
 
@@ -39,6 +52,7 @@ class CreateAgentRequest(BaseModel):
     manager_id: Optional[str] = Field(None, description="UUID of manager agent")
     capabilities: List[str] = Field(default_factory=list)
     preferences: Dict[str, Any] = Field(default_factory=dict)
+    publish_genesis: bool = Field(True, description="Publish genesis event to Nostr")
 
 
 class UpdateAgentRequest(BaseModel):
@@ -55,6 +69,8 @@ class AgentResponse(BaseModel):
     agent: Optional[Agent] = None
     message: Optional[str] = None
     event_id: Optional[str] = None
+    genesis_event_id: Optional[str] = None
+    npub: Optional[str] = None
 
 
 class AgentListResponse(BaseModel):
@@ -79,22 +95,40 @@ _agents: Dict[str, Agent] = {}
 
 
 @router.post("/", response_model=AgentResponse)
-async def create_agent(request: CreateAgentRequest) -> AgentResponse:
+async def create_agent(
+    request: CreateAgentRequest,
+    background_tasks: BackgroundTasks,
+) -> AgentResponse:
     """
-    Create a new sovereign agent.
+    Create a new sovereign agent with full Nostr identity.
 
-    Generates cryptographic identity (keypair), initializes at VOID stage,
-    and logs the creation event.
+    Genesis Flow:
+    1. Generate secp256k1 keypair
+    2. Encode to Nostr format (nsec/npub)
+    3. Create identity declaration event
+    4. Store genesis record with event ID
+    5. Optionally publish to Nostr relays
+    6. Initialize agent at VOID stage
+
+    The genesis_event_id becomes the immutable identity anchor.
+    All future posts reference this first event.
     """
-    # Generate cryptographic identity
-    keypair = generate_keypair()
+    # Generate agent UUID first
+    agent_uuid = str(uuid4())
+
+    # Create Nostr identity via Genesis Service
+    identity, genesis_record = genesis_service.create_identity(
+        agent_uuid=agent_uuid,
+        agent_name=request.name,
+    )
 
     # Create agent with canonical schema
     agent = Agent(
-        uuid=str(uuid4()),
+        uuid=agent_uuid,
         name=request.name,
-        pubkey=keypair.pubkey_hex,
-        address=pubkey_to_address(keypair.pubkey),
+        pubkey=identity.public_key_hex,
+        address=identity.address,
+        nostr_pubkey=identity.npub,  # Bech32 encoded
         agent_type=request.agent_type,
         stage=AgentStage.VOID,
         level=AgentLevel.L0_CANDIDATE,
@@ -116,7 +150,8 @@ async def create_agent(request: CreateAgentRequest) -> AgentResponse:
         preferences=request.preferences,
         capabilities=request.capabilities,
         error_codes=[],
-        genesis_timestamp=datetime.utcnow().isoformat() + "Z",
+        genesis_timestamp=genesis_record.genesis_timestamp,
+        genesis_event_id=genesis_record.genesis_event_id,  # The immutable anchor
         version=1,
     )
 
@@ -133,15 +168,28 @@ async def create_agent(request: CreateAgentRequest) -> AgentResponse:
             "agent_type": agent.agent_type if isinstance(agent.agent_type, str) else agent.agent_type.value,
             "pubkey": agent.pubkey,
             "address": agent.address,
+            "npub": identity.npub,
+            "genesis_event_id": genesis_record.genesis_event_id,
         },
-        context="Agent creation via API",
+        context="Agent creation via API with Nostr identity genesis",
     )
+
+    # Publish genesis to Nostr in background (if requested)
+    if request.publish_genesis:
+        background_tasks.add_task(genesis_service.publish_genesis, genesis_record)
+
+    # Award genesis XP (100 XP = 10 CGT)
+    genesis_xp = token_economy.award_genesis_bonus(agent.uuid)
+    agent.experience = genesis_xp.final_xp
+    agent.cgt_balance = int(genesis_xp.cgt_earned * 100)  # Store in sparks (100 = 1 CGT)
 
     return AgentResponse(
         success=True,
         agent=agent,
-        message=f"Agent '{agent.name}' created successfully",
+        message=f"Agent '{agent.name}' created with Nostr identity",
         event_id=event.event_id,
+        genesis_event_id=genesis_record.genesis_event_id,
+        npub=identity.npub,
     )
 
 
@@ -323,6 +371,52 @@ async def award_xp(
         message=message,
         event_id=event.event_id,
     )
+
+
+@router.get("/{agent_id}/economy")
+async def get_agent_economy(agent_id: str) -> dict:
+    """
+    Get the economic status of an agent.
+
+    Returns XP, CGT balance, level, and daily limits.
+    """
+    agent = _agents.get(agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail=f"Agent {agent_id} not found")
+
+    balance = token_economy.get_balance(agent_id)
+    return {
+        "success": True,
+        "economy": balance,
+        "agent": {
+            "uuid": agent.uuid,
+            "name": agent.name,
+            "npub": agent.nostr_pubkey,
+        },
+    }
+
+
+@router.get("/{agent_id}/genesis")
+async def get_agent_genesis(agent_id: str) -> dict:
+    """
+    Get the genesis record for an agent.
+
+    Returns the Nostr identity and genesis event details.
+    """
+    from ..services import genesis_service
+
+    agent = _agents.get(agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail=f"Agent {agent_id} not found")
+
+    record = genesis_service.load_genesis_record(agent_id)
+    if not record:
+        raise HTTPException(status_code=404, detail=f"Genesis record not found for {agent_id}")
+
+    return {
+        "success": True,
+        "genesis": record.to_dict(),
+    }
 
 
 @router.delete("/{agent_id}", response_model=AgentResponse)

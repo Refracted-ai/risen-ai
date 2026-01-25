@@ -52,6 +52,9 @@ function transformAgent(backendAgent: any): AgentIdentity {
     uuid: backendAgent.uuid,
     name: backendAgent.name,
     pubkey: backendAgent.pubkey,
+    address: backendAgent.address,
+    nostrPubkey: backendAgent.nostr_pubkey,  // npub bech32 encoded
+    genesisEventId: backendAgent.genesis_event_id,  // Nostr event ID - immutable anchor
     lifeStage: backendAgent.stage || 'void',
     genesisTimestamp: backendAgent.genesis_timestamp,
     currentLevel: backendAgent.current_level || 1,

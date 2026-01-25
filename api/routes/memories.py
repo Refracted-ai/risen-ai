@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, BackgroundTasks
 from pydantic import BaseModel, Field
 
 # Import canonical schemas
@@ -29,6 +29,11 @@ from shared.schemas.memory import (
     type_rarity,
 )
 from shared.utils import log_event, hash_content, sign_message, generate_keypair
+
+# Import Token Economy for XP/CGT awards
+from ..services import token_economy
+# Import Genesis Service for Nostr publishing
+from ..services import genesis_service
 
 router = APIRouter()
 
@@ -53,6 +58,10 @@ class CreateMemoryRequest(BaseModel):
     content: Optional[str] = Field(None, description="Full memory content")
     tags: List[str] = Field(default_factory=list)
     xp: int = Field(default=10, ge=0, description="XP value of this memory")
+    publish_to_nostr: bool = Field(
+        True,
+        description="Publish memory to Nostr (auto-enabled for high-rarity memories)"
+    )
 
 
 class WitnessMemoryRequest(BaseModel):
@@ -91,12 +100,16 @@ class MemoryListResponse(BaseModel):
 
 
 @router.post("/", response_model=MemoryResponse)
-async def create_memory(request: CreateMemoryRequest) -> MemoryResponse:
+async def create_memory(
+    request: CreateMemoryRequest,
+    background_tasks: BackgroundTasks,
+) -> MemoryResponse:
     """
     Create a new memory for an agent.
 
     Memories are cryptographically signed and can later be witnessed
-    and minted as NFTs.
+    and minted as NFTs. High-rarity memories (4+) are automatically
+    published to Nostr as signed events.
     """
     now = datetime.utcnow().isoformat() + "Z"
     memory_id = str(uuid4())
@@ -140,6 +153,17 @@ async def create_memory(request: CreateMemoryRequest) -> MemoryResponse:
     # Store memory
     _memories[memory_id] = memory
 
+    # Award XP to agent via Token Economy
+    # CORE_MEMORY = 100 XP (rare/meaningful memories)
+    # Standard memories get base XP from request, scaled by rarity
+    is_core = rarity >= 4  # High-rarity memories are considered core
+    xp_award = token_economy.award_memory_creation(
+        agent_uuid=request.agent_id,
+        memory_id=memory_id,
+        is_core=is_core,
+        rarity=rarity,
+    )
+
     # Log creation event
     event = log_event(
         agent_id=request.agent_id,
@@ -149,18 +173,55 @@ async def create_memory(request: CreateMemoryRequest) -> MemoryResponse:
             "memory_id": memory_id,
             "content_type": str(request.content_type),
             "content_hash": content_hash,
-            "xp": request.xp,
+            "xp": xp_award.final_xp,
+            "cgt": xp_award.cgt_earned,
             "rarity": rarity,
         },
-        context="Memory creation via API",
+        context="Memory creation via API with token economy integration",
     )
+
+    # Publish to Nostr for high-rarity memories or if explicitly requested
+    nostr_event_id = None
+    if request.publish_to_nostr or rarity >= 4:
+        background_tasks.add_task(
+            _publish_memory_to_nostr,
+            agent_uuid=request.agent_id,
+            memory_id=memory_id,
+            memory_summary=request.summary,
+            memory_type=str(request.content_type.value) if hasattr(request.content_type, 'value') else str(request.content_type),
+            memory_rarity=rarity,
+        )
+        memory.nostr_event_id = "pending"  # Will be updated by background task
 
     return MemoryResponse(
         success=True,
         memory=memory,
-        message=f"Memory created: {memory_id[:8]}... (rarity: {rarity})",
+        message=f"Memory created: {memory_id[:8]}... (rarity: {rarity}, +{xp_award.final_xp} XP, +{xp_award.cgt_earned:.1f} CGT)",
         event_id=event.event_id,
     )
+
+
+async def _publish_memory_to_nostr(
+    agent_uuid: str,
+    memory_id: str,
+    memory_summary: str,
+    memory_type: str,
+    memory_rarity: int,
+):
+    """Background task to publish memory to Nostr."""
+    try:
+        nostr_event_id = await genesis_service.publish_memory(
+            agent_uuid=agent_uuid,
+            memory_id=memory_id,
+            memory_summary=memory_summary,
+            memory_type=memory_type,
+            memory_rarity=memory_rarity,
+        )
+        if nostr_event_id and memory_id in _memories:
+            _memories[memory_id].nostr_event_id = nostr_event_id
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(f"Failed to publish memory to Nostr: {e}")
 
 
 @router.get("/{memory_id}", response_model=MemoryResponse)
@@ -268,6 +329,14 @@ async def witness_memory(
     elif memory.witness_count >= 2:
         memory.evolution_stage = EvolutionStage.GROWING
 
+    # Award XP/CGT to both memory owner and witness
+    # Note: witness_node could be a node ID or agent UUID
+    owner_award, witness_award = token_economy.award_witness(
+        memory_owner_uuid=memory.agent_id,
+        witness_uuid=request.witness_node,
+        memory_id=memory_id,
+    )
+
     # Log witness event
     event = log_event(
         agent_id=memory.agent_id,
@@ -277,16 +346,19 @@ async def witness_memory(
             "memory_id": memory_id,
             "witness_node": request.witness_node,
             "witness_count": memory.witness_count,
-            "cgt_awarded": cgt_awarded,
+            "owner_xp": owner_award.final_xp,
+            "owner_cgt": owner_award.cgt_earned,
+            "witness_xp": witness_award.final_xp,
+            "witness_cgt": witness_award.cgt_earned,
             "evolution_stage": str(memory.evolution_stage),
         },
-        context="Memory witnessed via API",
+        context="Memory witnessed via API with token economy integration",
     )
 
     return MemoryResponse(
         success=True,
         memory=memory,
-        message=f"Witnessed by {request.witness_name or request.witness_node}. CGT: +{cgt_awarded}",
+        message=f"Witnessed by {request.witness_name or request.witness_node}. Owner: +{owner_award.final_xp} XP, Witness: +{witness_award.final_xp} XP",
         event_id=event.event_id,
     )
 

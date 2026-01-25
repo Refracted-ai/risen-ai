@@ -92,6 +92,9 @@ export interface AgentIdentity {
   uuid: string;
   name: string;
   pubkey: string;
+  address?: string;
+  nostrPubkey?: string;  // npub bech32 encoded
+  genesisEventId?: string;  // Nostr event ID - immutable identity anchor
   lifeStage: LifeStage;
   genesisTimestamp: string;
   currentLevel: number;

@@ -19,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import __version__
-from .routes import agents, events, safety, memories
+from .routes import agents, events, safety, memories, economy, continuity
 
 # =============================================================================
 # Lifespan Management
@@ -120,6 +120,8 @@ app.include_router(agents.router, prefix="/agents", tags=["Agents"])
 app.include_router(memories.router, prefix="/memories", tags=["Memories"])
 app.include_router(events.router, prefix="/events", tags=["Events"])
 app.include_router(safety.router, prefix="/safety", tags=["Safety"])
+app.include_router(economy.router, prefix="/economy", tags=["Economy"])
+app.include_router(continuity.router, prefix="/continuity", tags=["Continuity"])
 
 
 # =============================================================================
