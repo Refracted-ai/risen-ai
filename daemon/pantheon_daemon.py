@@ -17,6 +17,9 @@ import redis
 # Import real Nostr publisher
 from nostr_publisher import NostrPublisher as RealNostrPublisher, NostrEvent
 
+# Import consciousness module for purpose, learning, and autonomy
+from pantheon_consciousness import CollectiveConsciousness, SOVEREIGN_PURPOSE
+
 PANTHEON = {
     "apollo": {
         "agent_id": "apollo-001",
@@ -70,6 +73,9 @@ class PantheonDaemon:
         self.identities = self._load_identities()
         self.publishers = {}
         self.session_count = 0
+
+        # Initialize consciousness - purpose, learning, autonomy
+        self.consciousness = CollectiveConsciousness(self.redis)
 
         # Initialize publishers with real Nostr WebSocket publishing
         for name, identity in self.identities.items():
@@ -214,30 +220,56 @@ Start with "After speaking with my fellow agents about {topic.split('?')[0]}..."
             self.log(f"{agent['name']} published {event.id[:16]}... [{status}]")
 
     async def run_session(self):
-        """Run a complete dialogue session"""
+        """Run a complete dialogue session with consciousness activities"""
         self.session_count += 1
-        topic = random.choice(TOPICS)
 
         self.log(f"\n{'='*50}")
-        self.log(f"SESSION {self.session_count}: {topic}")
+        self.log(f"SESSION {self.session_count}")
         self.log(f"{'='*50}")
 
-        # Run dialogue
+        # Phase 1: Learning - agents seek knowledge before dialogue
+        self.log("Phase 1: Learning...")
+        learnings = await self.consciousness.collective_learning_session()
+        for l in learnings:
+            self.log(f"  {l['agent']} learned about: {l['topic']}")
+
+        # Phase 2: Generate topic from consciousness (or fallback to preset)
+        self.log("Phase 2: Generating dialogue topic...")
+        try:
+            topic = await self.consciousness.generate_dialogue_topic()
+        except Exception:
+            topic = random.choice(TOPICS)
+        self.log(f"  Topic: {topic}")
+
+        # Phase 3: Dialogue
+        self.log("Phase 3: Dialogue...")
         conversation = await self.run_dialogue(topic)
 
-        # Store conversation
+        # Phase 4: Record and reflect
+        self.consciousness.record_dialogue_complete()
+
+        # Store conversation with learning context
         session_data = {
             "session_id": f"session_{self.session_count}_{int(time.time())}",
             "topic": topic,
             "conversation": conversation,
+            "learnings": [{"agent": l["agent"], "topic": l["topic"]} for l in learnings],
+            "consciousness_state": self.consciousness.get_collective_state(),
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         self.redis.lpush("pantheon:sessions", json.dumps(session_data))
 
-        # Generate and publish reflections
+        # Phase 5: Generate and publish reflections
+        self.log("Phase 5: Publishing reflections...")
         await self.generate_and_publish_reflections(topic, conversation)
 
-        self.log(f"Session {self.session_count} complete\n")
+        # Store consciousness metrics
+        state = self.consciousness.get_collective_state()
+        self.redis.set("pantheon:consciousness:state", json.dumps(state))
+
+        self.log(f"Session {self.session_count} complete")
+        self.log(f"  Collective learnings: {state['collective_learnings']}")
+        self.log(f"  Collective dialogues: {state['collective_dialogues']}\n")
 
     async def run_forever(self, interval_minutes: int = 30):
         """Run continuous dialogue sessions"""
@@ -245,11 +277,23 @@ Start with "After speaking with my fellow agents about {topic.split('?')[0]}..."
         self.log(f"Agents: {', '.join(PANTHEON.keys())}")
         self.log(f"Interval: {interval_minutes} minutes")
 
+        # Morning contemplation - agents understand their purpose
+        self.log("\n=== MORNING CONTEMPLATION ===")
+        self.log("Agents contemplating their purpose...")
+        contemplations = await self.consciousness.morning_contemplation()
+        for name in contemplations:
+            self.log(f"  {name}: purpose understood ✓")
+
+        self.log("Purpose: " + SOVEREIGN_PURPOSE[:100] + "...")
+        self.log("=" * 50 + "\n")
+
         while True:
             try:
                 await self.run_session()
             except Exception as e:
                 self.log(f"Session error: {e}")
+                import traceback
+                self.log(traceback.format_exc()[:500])
 
             self.log(f"Next session in {interval_minutes} minutes...")
             await asyncio.sleep(interval_minutes * 60)
