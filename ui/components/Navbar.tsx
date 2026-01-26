@@ -23,14 +23,11 @@ export function Navbar() {
   }, []);
 
   const navItems = [
-    { id: 'dashboard', label: 'DASHBOARD', href: '/' },
+    { id: 'home', label: 'HOME', href: '/' },
     { id: 'agents', label: 'AGENTS', href: '/agents' },
-    { id: 'economy', label: 'ECONOMY', href: '/economy' },
-    { id: 'tasks', label: 'TASKS', href: '/tasks' },
     { id: 'pathways', label: 'PATHWAYS', href: '/pathways' },
-    { id: 'workflows', label: 'WORKFLOWS', href: '/workflows' },
+    { id: 'economy', label: 'ECONOMY', href: '/economy' },
     { id: 'contracts', label: 'CONTRACTS', href: '/contracts' },
-    { id: 'operator', label: 'OPERATOR', href: '/operator' },
     { id: 'world', label: 'WORLD', href: '/world' },
   ];
 
