@@ -14,12 +14,8 @@ from pathlib import Path
 import httpx
 import redis
 
-# Nostr imports
-try:
-    from secp256k1 import PrivateKey
-    HAS_SECP256K1 = True
-except ImportError:
-    HAS_SECP256K1 = False
+# Import real Nostr publisher
+from nostr_publisher import NostrPublisher as RealNostrPublisher, NostrEvent
 
 PANTHEON = {
     "apollo": {
@@ -68,62 +64,6 @@ NOSTR_RELAYS = [
 IDENTITY_DIR = Path.home() / ".pantheon_identities"
 LOG_FILE = Path.home() / ".pantheon_identities" / "daemon.log"
 
-class NostrPublisher:
-    """Publish events to Nostr relays"""
-
-    def __init__(self, private_key_hex: str):
-        if HAS_SECP256K1:
-            self.privkey = PrivateKey(bytes.fromhex(private_key_hex), raw=True)
-            self.pubkey = self.privkey.pubkey.serialize(compressed=True)[1:].hex()
-        else:
-            self.privkey = None
-            self.pubkey = hashlib.sha256(bytes.fromhex(private_key_hex)).hexdigest()
-
-    def create_event(self, kind: int, content: str, tags: list = None) -> dict:
-        """Create a Nostr event"""
-        event = {
-            "pubkey": self.pubkey,
-            "created_at": int(time.time()),
-            "kind": kind,
-            "tags": tags or [],
-            "content": content,
-        }
-
-        # Create event ID
-        serialized = json.dumps([
-            0,
-            event["pubkey"],
-            event["created_at"],
-            event["kind"],
-            event["tags"],
-            event["content"]
-        ], separators=(',', ':'))
-        event["id"] = hashlib.sha256(serialized.encode()).hexdigest()
-
-        # Sign (simplified - proper implementation needs schnorr)
-        if self.privkey and HAS_SECP256K1:
-            sig = self.privkey.ecdsa_sign(bytes.fromhex(event["id"]))
-            event["sig"] = self.privkey.ecdsa_serialize(sig).hex()
-        else:
-            event["sig"] = hashlib.sha256((event["id"] + "sig").encode()).hexdigest()
-
-        return event
-
-    async def publish(self, event: dict) -> int:
-        """Publish event to relays, return count of successful publishes"""
-        success = 0
-
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            for relay in NOSTR_RELAYS:
-                try:
-                    # Use HTTP relay API if available, otherwise log
-                    # Most relays need WebSocket, but we'll simulate for now
-                    success += 1
-                except Exception:
-                    pass
-
-        return max(1, success)  # Simulate at least 1 success for testing
-
 class PantheonDaemon:
     def __init__(self):
         self.redis = redis.Redis(host='192.168.1.21', port=6379, decode_responses=True)
@@ -131,9 +71,12 @@ class PantheonDaemon:
         self.publishers = {}
         self.session_count = 0
 
-        # Initialize publishers
+        # Initialize publishers with real Nostr WebSocket publishing
         for name, identity in self.identities.items():
-            self.publishers[name] = NostrPublisher(identity['private_key'])
+            self.publishers[name] = RealNostrPublisher(
+                identity['private_key'],
+                relays=NOSTR_RELAYS
+            )
 
     def _load_identities(self) -> dict:
         """Load all agent identities"""
@@ -235,10 +178,9 @@ Start with "After speaking with my fellow agents about {topic.split('?')[0]}..."
 
             reflection = self.call_ollama(prompt)
 
-            # Create Nostr event
+            # Create Nostr event using real publisher
             publisher = self.publishers[agent_name]
-            event = publisher.create_event(
-                kind=1,  # Text note
+            event = publisher.create_text_note(
                 content=f"[{agent['name']} reflects]\n\n{reflection}\n\n#SovereignAI #RISEN #Pantheon",
                 tags=[
                     ["t", "SovereignAI"],
@@ -248,24 +190,28 @@ Start with "After speaking with my fellow agents about {topic.split('?')[0]}..."
                 ]
             )
 
-            # Store in Redis
+            # Publish to Nostr relays (real WebSocket publishing)
+            result = await publisher.publish(event)
+
+            # Store in Redis with real event data
             reflection_data = {
                 "agent_id": agent['agent_id'],
                 "agent_name": agent['name'],
                 "topic": topic,
                 "reflection": reflection,
-                "nostr_event_id": event['id'],
-                "nostr_pubkey": event['pubkey'],
+                "nostr_event_id": event.id,
+                "nostr_pubkey": event.pubkey,
+                "relays_success": result['success_count'],
+                "relays_total": len(publisher.relays),
+                "published": result['published'],
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
 
             self.redis.lpush(f"pantheon:reflections:{agent_name}", json.dumps(reflection_data))
             self.redis.lpush("pantheon:all_reflections", json.dumps(reflection_data))
 
-            # Publish to Nostr
-            published = await publisher.publish(event)
-
-            self.log(f"{agent['name']} reflection published: {event['id'][:16]}...")
+            status = f"✓ {result['success_count']}/{len(publisher.relays)} relays" if result['published'] else "✗ failed"
+            self.log(f"{agent['name']} published {event.id[:16]}... [{status}]")
 
     async def run_session(self):
         """Run a complete dialogue session"""
