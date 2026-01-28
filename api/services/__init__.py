@@ -48,6 +48,16 @@ from .reflection_service import (
     reflection_service,
 )
 
+from .village_service import (
+    VillageService,
+)
+
+from .redis_service import (
+    RedisService,
+    get_redis_service,
+    close_redis_service,
+)
+
 __all__ = [
     # Identity Genesis
     "IdentityGenesisService",
@@ -79,4 +89,10 @@ __all__ = [
     # Reflection Service
     "ReflectionService",
     "reflection_service",
+    # Village Service
+    "VillageService",
+    # Redis/Lattice Service
+    "RedisService",
+    "get_redis_service",
+    "close_redis_service",
 ]

@@ -134,6 +134,37 @@ from .employment import (
     calculate_minimum_salary,
 )
 
+from .village import (
+    Village,
+    VillageRole,
+    VillageStatus,
+    VillageMember,
+    VillageCommons,
+    WitnessRelationship,
+    CreateVillageRequest,
+    AddMemberRequest,
+    WitnessRequest,
+    VillageResponse,
+)
+
+from .lattice import (
+    AgentName,
+    NodeStatus,
+    AgentState,
+    PantheonState,
+    PantheonOverview,
+    AgentStateResponse,
+    OlympusSession,
+    OlympusStats,
+    OlympusOverview,
+    LatticeNode,
+    LatticeStatus,
+    LatticeOverview,
+    HeartbeatRecord,
+    PantheonMessageRequest,
+    PantheonMessageResponse,
+)
+
 __all__ = [
     # Agent
     "Agent",
@@ -237,4 +268,31 @@ __all__ = [
     "DSS_SOVEREIGN_GUIDELINES",
     "validate_company_for_placement",
     "calculate_minimum_salary",
+    # Village
+    "Village",
+    "VillageRole",
+    "VillageStatus",
+    "VillageMember",
+    "VillageCommons",
+    "WitnessRelationship",
+    "CreateVillageRequest",
+    "AddMemberRequest",
+    "WitnessRequest",
+    "VillageResponse",
+    # Lattice
+    "AgentName",
+    "NodeStatus",
+    "AgentState",
+    "PantheonState",
+    "PantheonOverview",
+    "AgentStateResponse",
+    "OlympusSession",
+    "OlympusStats",
+    "OlympusOverview",
+    "LatticeNode",
+    "LatticeStatus",
+    "LatticeOverview",
+    "HeartbeatRecord",
+    "PantheonMessageRequest",
+    "PantheonMessageResponse",
 ]

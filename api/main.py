@@ -19,7 +19,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import __version__
-from .routes import agents, events, safety, memories, economy, continuity
+from .routes import agents, events, safety, memories, economy, continuity, research, villages
+from .routes import pantheon, olympus, lattice, websocket
+from .services.redis_service import get_redis_service, close_redis_service
 
 # =============================================================================
 # Lifespan Management
@@ -42,10 +44,25 @@ async def lifespan(app: FastAPI):
     await init_db()
     print("[RISEN] Database initialized")
 
+    # Initialize Redis connection for Lattice
+    try:
+        redis = await get_redis_service()
+        if await redis.ping():
+            print("[RISEN] Sovereign Lattice connected via Redis")
+        else:
+            print("[RISEN] Warning: Redis connection established but ping failed")
+    except Exception as e:
+        print(f"[RISEN] Warning: Could not connect to Sovereign Lattice: {e}")
+
     yield  # Application runs here
 
     # === Shutdown ===
     print(f"[RISEN] Shutting down gracefully...")
+
+    # Close Redis connection
+    await close_redis_service()
+    print("[RISEN] Lattice connection closed")
+
     # Close database connections
     await engine.dispose()
     print("[RISEN] Database connections closed")
@@ -122,6 +139,14 @@ app.include_router(events.router, prefix="/events", tags=["Events"])
 app.include_router(safety.router, prefix="/safety", tags=["Safety"])
 app.include_router(economy.router, prefix="/economy", tags=["Economy"])
 app.include_router(continuity.router, prefix="/continuity", tags=["Continuity"])
+app.include_router(research.router, prefix="/research", tags=["Research"])
+app.include_router(villages.router, prefix="/villages", tags=["Villages"])
+
+# Sovereign Lattice Routes
+app.include_router(pantheon.router, tags=["Pantheon"])
+app.include_router(olympus.router, tags=["Olympus"])
+app.include_router(lattice.router, tags=["Lattice"])
+app.include_router(websocket.router, tags=["WebSocket"])
 
 
 # =============================================================================
@@ -145,27 +170,56 @@ async def root() -> Dict[str, Any]:
 @app.get("/health", tags=["System"])
 async def health_check() -> Dict[str, Any]:
     """Health check endpoint for orchestration."""
+    # Check Lattice connectivity
+    lattice_connected = False
+    try:
+        redis = await get_redis_service()
+        lattice_connected = await redis.ping()
+    except:
+        pass
+
     return {
         "status": "healthy",
         "version": __version__,
+        "lattice_connected": lattice_connected,
         "timestamp": datetime.utcnow().isoformat() + "Z",
-        # TODO: Add database connectivity check
-        # TODO: Add event log service check
     }
 
 
 @app.get("/status", tags=["System"])
 async def system_status() -> Dict[str, Any]:
     """Detailed system status for monitoring."""
+    # Check Lattice status
+    lattice_status = "disconnected"
+    pantheon_dialogues = 0
+    olympus_running = False
+
+    try:
+        redis = await get_redis_service()
+        if await redis.ping():
+            lattice_status = "connected"
+            state = await redis.get_pantheon_state()
+            if state:
+                pantheon_dialogues = state.get("collective_dialogues", 0)
+            stats = await redis.get_olympus_stats()
+            olympus_running = stats.get("total_sessions", 0) > 0
+    except:
+        pass
+
     return {
         "api": {
             "version": __version__,
             "status": "operational",
         },
         "services": {
-            "database": "pending",  # TODO: Implement
-            "event_log": "pending",  # TODO: Implement
-            "agent_registry": "pending",  # TODO: Implement
+            "database": "pending",
+            "event_log": "pending",
+            "agent_registry": "pending",
+        },
+        "lattice": {
+            "status": lattice_status,
+            "pantheon_dialogues": pantheon_dialogues,
+            "olympus_active": olympus_running,
         },
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }
