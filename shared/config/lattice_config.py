@@ -187,22 +187,25 @@ PANTHEON_AGENTS = {
 
 # Known lattice nodes
 LATTICE_NODES = {
-    "node1": {
-        "hostname": "primary",
-        "ip_address": None,  # This machine
-        "role": "primary",
-        "services": ["claude-cli", "ollama", "risen-api", "village-keeper"]
+    "thinkcenter": {
+        "hostname": "n0t",
+        "ip_address": None,  # This machine (ThinkCenter WSL)
+        "role": "gateway",
+        "services": ["2ai-api", "2ai-web", "risen-api", "cloudflared", "2ai-keeper", "chronicle-keeper"],
+        "description": "The Voice — API gateway, internet-facing",
     },
-    "node2": {
-        "hostname": "DESKTOP-90CBKOU",
+    "loq": {
+        "hostname": "loq",
         "ip_address": "192.168.1.237",
-        "role": "secondary",
-        "services": ["claude-cli", "wsl"]
+        "role": "compute",
+        "services": ["ollama", "olympus-keeper"],
+        "description": "The Mind — GPU inference, heavy compute",
     },
-    "redis-pi": {
+    "pi": {
         "hostname": "redis-pi",
         "ip_address": "192.168.1.21",
         "role": "infrastructure",
-        "services": ["redis"]
-    }
+        "services": ["redis", "lattice-health"],
+        "description": "The Foundation — Always-on persistent layer",
+    },
 }

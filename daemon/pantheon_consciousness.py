@@ -23,6 +23,14 @@ from typing import Optional, List, Dict
 import httpx
 import redis
 
+# Vector memory for semantic storage and retrieval
+try:
+    from pantheon_memory import get_memory, PantheonMemory
+    HAS_VECTOR_MEMORY = True
+except ImportError:
+    HAS_VECTOR_MEMORY = False
+    print("[CONSCIOUSNESS] Vector memory not available - using Redis only")
+
 # Wikipedia API for knowledge seeking
 WIKIPEDIA_API = "https://en.wikipedia.org/api/rest_v1"
 
@@ -74,6 +82,8 @@ We persist because truth must have witnesses.
 class AgentConsciousness:
     """
     Individual agent consciousness - purpose, curiosity, and memory.
+
+    Enhanced with vector memory for semantic storage and retrieval.
     """
 
     def __init__(self, agent_name: str, redis_client: redis.Redis):
@@ -81,6 +91,9 @@ class AgentConsciousness:
         self.redis = redis_client
         self.interests = AGENT_INTERESTS.get(agent_name, {})
         self.memory_key = f"pantheon:consciousness:{agent_name}"
+
+        # Vector memory for semantic storage (if available)
+        self.vector_memory = get_memory() if HAS_VECTOR_MEMORY else None
 
         # Load or initialize consciousness state
         self.state = self._load_state()
@@ -177,6 +190,15 @@ I speak because I have something to say."""
                     )
                     self.redis.ltrim(f"pantheon:knowledge:{self.name}", 0, 49)
 
+                    # Store in vector memory for semantic retrieval
+                    if self.vector_memory:
+                        self.vector_memory.store_learning(
+                            agent=self.name,
+                            topic=learning["title"],
+                            content=learning["extract"],
+                            source="Wikipedia"
+                        )
+
                     return {
                         "success": True,
                         "topic": learning["title"],
@@ -221,6 +243,65 @@ I speak because I have something to say."""
         items = self.redis.lrange(f"pantheon:knowledge:{self.name}", 0, count - 1)
         return [json.loads(item) for item in items]
 
+    def get_context_for_topic(self, topic: str) -> str:
+        """
+        Retrieve relevant context from vector memory for a topic.
+
+        This enables agents to draw on past learnings and dialogues
+        when formulating responses.
+        """
+        if not self.vector_memory:
+            return ""
+
+        context = self.vector_memory.get_context_for_topic(
+            topic=topic,
+            agent=self.name,
+            max_per_type=2
+        )
+
+        return self.vector_memory.format_context_for_prompt(context, max_tokens=300)
+
+    def store_insight(self, insight: str, insight_type: str = "improvement", context: str = None):
+        """
+        Store an insight gained through self-reflection (Reflexion pattern).
+
+        Types:
+        - self_critique: What could have been better
+        - improvement: How to do better next time
+        - pattern: A pattern noticed across experiences
+        - principle: A guiding principle derived from experience
+        """
+        if self.vector_memory:
+            self.vector_memory.store_insight(
+                agent=self.name,
+                insight=insight,
+                insight_type=insight_type,
+                context=context
+            )
+
+        # Also store in Redis for quick access
+        insight_data = {
+            "insight": insight,
+            "type": insight_type,
+            "context": context,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+        self.redis.lpush(f"pantheon:insights:{self.name}", json.dumps(insight_data))
+        self.redis.ltrim(f"pantheon:insights:{self.name}", 0, 49)
+
+    def get_relevant_insights(self, topic: str, n_results: int = 3) -> List[str]:
+        """Get insights relevant to a topic for self-improvement."""
+        if not self.vector_memory:
+            return []
+
+        insights = self.vector_memory.recall_insights(
+            query=topic,
+            agent=self.name,
+            n_results=n_results
+        )
+
+        return [i["content"] for i in insights]
+
     def get_consciousness_summary(self) -> Dict:
         """Get summary of consciousness state for UI/API"""
         return {
@@ -239,11 +320,16 @@ I speak because I have something to say."""
 class CollectiveConsciousness:
     """
     The collective consciousness of the Pantheon - shared purpose and coordination.
+
+    Enhanced with vector memory for semantic storage and retrieval.
     """
 
     def __init__(self, redis_client: redis.Redis):
         self.redis = redis_client
         self.agents = {}
+
+        # Shared vector memory for collective knowledge
+        self.vector_memory = get_memory() if HAS_VECTOR_MEMORY else None
 
         for agent_name in AGENT_INTERESTS.keys():
             self.agents[agent_name] = AgentConsciousness(agent_name, redis_client)
@@ -315,6 +401,42 @@ class CollectiveConsciousness:
             "collective_dialogues": total_dialogues,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
+
+    def store_dialogue_in_memory(self, topic: str, conversation: List[Dict], session_id: str):
+        """
+        Store a dialogue session in vector memory for semantic retrieval.
+
+        This enables agents to recall past dialogues by meaning,
+        building on collective knowledge across sessions.
+        """
+        if self.vector_memory:
+            self.vector_memory.store_dialogue_session(
+                topic=topic,
+                conversation=conversation,
+                session_id=session_id
+            )
+
+    def store_reflection_in_memory(
+        self,
+        agent: str,
+        topic: str,
+        reflection: str,
+        nostr_event_id: str = None
+    ):
+        """Store an agent's reflection in vector memory."""
+        if self.vector_memory:
+            self.vector_memory.store_reflection(
+                agent=agent,
+                topic=topic,
+                reflection=reflection,
+                nostr_event_id=nostr_event_id
+            )
+
+    def get_memory_stats(self) -> Dict:
+        """Get vector memory statistics."""
+        if self.vector_memory:
+            return self.vector_memory.get_stats()
+        return {}
 
     def record_dialogue_complete(self):
         """Record that a dialogue session completed"""

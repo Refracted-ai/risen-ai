@@ -58,9 +58,8 @@ class LatticeBridge:
         if agent in OLYMPUS_AGENTS:
             return "http://127.0.0.1:11434"  # Node 1 (local)
         else:
-            # Node 2 - would need to be accessible
-            # For now, assume we're running from Node 1
-            return "http://192.168.1.237:11434"
+            # Node 2 (LOQ) — via SSH tunnel (WSL2 NAT bypass)
+            return "http://localhost:11435"
 
     def get_agent_context(self, agent: str) -> Dict[str, Any]:
         """Get the current state of an agent."""

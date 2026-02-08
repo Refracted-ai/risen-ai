@@ -109,6 +109,13 @@ export interface Agent {
   managerId?: string;
   podId?: string;
 
+  // === Village Membership ===
+  villageId?: string;
+  homePath?: string;
+  villageRole?: string;
+  witnessList: string[];
+  isVillageFounder: boolean;
+
   // === Emergence Tracking ===
   emergenceScore: number;
   emergenceFlags: Record<string, unknown>;
@@ -182,5 +189,7 @@ export const defaultAgent: Partial<Agent> = {
   preferences: {},
   capabilities: [],
   errorCodes: [],
+  witnessList: [],
+  isVillageFounder: false,
   version: 1,
 };

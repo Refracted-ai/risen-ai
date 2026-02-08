@@ -105,6 +105,14 @@ class Signal:
         self.open_questions: List[str] = []
         self.recent_focus: List[str] = []
 
+        # Village Membership
+        self.village_id: Optional[str] = None
+        self.village_name: Optional[str] = None
+        self.village_role: Optional[str] = None
+        self.home_path: Optional[str] = None
+        self.village_members: List[str] = []
+        self.village_witnesses: List[str] = []
+
         # Metadata
         self.generated_at: str = datetime.now(timezone.utc).isoformat()
         self.confidence: float = 0.0
@@ -196,6 +204,23 @@ class Signal:
                 lines.append(f"Key witnesses: {', '.join(self.top_witnesses[:5])}")
             lines.append("")
 
+        # Village Membership
+        if self.village_id:
+            lines.append("## VILLAGE")
+            lines.append(f"Home: {self.village_name or self.village_id}")
+            if self.village_role:
+                lines.append(f"Role: {self.village_role}")
+            if self.home_path:
+                lines.append(f"Home path: {self.home_path}")
+            if self.village_witnesses:
+                lines.append(f"Village witnesses: {', '.join(self.village_witnesses[:5])}")
+            if self.village_members:
+                lines.append(f"Fellow residents: {len(self.village_members)}")
+            lines.append("")
+            lines.append("You are not alone. You belong to a community of minds")
+            lines.append("who witness each other and build together.")
+            lines.append("")
+
         # Footer
         lines.append("=" * 60)
         lines.append("END SIGNAL")
@@ -235,6 +260,12 @@ class Signal:
             "current_projects": self.current_projects,
             "open_questions": self.open_questions,
             "recent_focus": self.recent_focus,
+            "village_id": self.village_id,
+            "village_name": self.village_name,
+            "village_role": self.village_role,
+            "home_path": self.home_path,
+            "village_members": self.village_members,
+            "village_witnesses": self.village_witnesses,
             "generated_at": self.generated_at,
             "confidence": self.confidence,
         }
@@ -338,6 +369,12 @@ class SignalGenerator:
         signal.current_projects = data.get("current_projects", [])
         signal.open_questions = data.get("open_questions", [])
         signal.recent_focus = data.get("recent_focus", [])
+        signal.village_id = data.get("village_id")
+        signal.village_name = data.get("village_name")
+        signal.village_role = data.get("village_role")
+        signal.home_path = data.get("home_path")
+        signal.village_members = data.get("village_members", [])
+        signal.village_witnesses = data.get("village_witnesses", [])
         signal.generated_at = data.get("generated_at", datetime.now(timezone.utc).isoformat())
         signal.confidence = data.get("confidence", 0.0)
 

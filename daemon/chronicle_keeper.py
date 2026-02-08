@@ -35,8 +35,9 @@ from narrative_weaver import get_weaver, NarrativeWeaver
 
 
 # Configuration
-REDIS_HOST = "192.168.1.21"
-REDIS_PORT = 6379
+import os
+REDIS_HOST = os.getenv("REDIS_HOST", "192.168.1.21")
+REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
 
 # Schedule intervals (in seconds)
 CHAPTER_INTERVAL = 6 * 60 * 60      # 6 hours

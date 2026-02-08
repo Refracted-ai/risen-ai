@@ -451,8 +451,16 @@ class PantheonChronicle:
     def get_stats(self) -> Dict[str, Any]:
         """Get chronicle statistics."""
         stats = self.redis.hgetall("chronicle:stats")
-        return {k: float(v) if '.' in str(v) else int(v) if v.isdigit() else v
-                for k, v in stats.items()}
+        result = {}
+        for k, v in stats.items():
+            if k.startswith("last_entry"):
+                result[k] = v
+            else:
+                try:
+                    result[k] = float(v) if '.' in str(v) else int(v)
+                except (ValueError, TypeError):
+                    result[k] = v
+        return result
 
     def get_themes_summary(self) -> Dict[str, int]:
         """Get count of entries by theme."""

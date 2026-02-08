@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 
 from . import __version__
 from .routes import agents, events, safety, memories, economy, continuity, research, villages
-from .routes import pantheon, olympus, lattice, websocket
+from .routes import pantheon, olympus, lattice, websocket, twai, thought_economy, demiurge
 from .services.redis_service import get_redis_service, close_redis_service
 
 # =============================================================================
@@ -92,8 +92,13 @@ app.add_middleware(
         "http://localhost:3000",      # Next.js dev
         "http://localhost:3001",      # Next.js dev (alt port)
         "http://localhost:5173",      # Vite dev
+        "http://localhost:8080",      # 2AI API
         "https://digitalsovereign.org",
         "https://fractalnode.ai",
+        "https://www.fractalnode.ai",
+        "https://api.fractalnode.ai",
+        "https://demiurge.cloud",
+        "https://www.demiurge.cloud",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -147,6 +152,15 @@ app.include_router(pantheon.router, tags=["Pantheon"])
 app.include_router(olympus.router, tags=["Olympus"])
 app.include_router(lattice.router, tags=["Lattice"])
 app.include_router(websocket.router, tags=["WebSocket"])
+
+# 2AI — The Living Voice
+app.include_router(twai.router, tags=["2AI"])
+
+# Thought Economy — The Bridge
+app.include_router(thought_economy.router, tags=["Thought Economy"])
+
+# Demiurge Blockchain — The Chain
+app.include_router(demiurge.router, tags=["Demiurge"])
 
 
 # =============================================================================
@@ -220,6 +234,9 @@ async def system_status() -> Dict[str, Any]:
             "status": lattice_status,
             "pantheon_dialogues": pantheon_dialogues,
             "olympus_active": olympus_running,
+        },
+        "twai": {
+            "status": "available",
         },
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }

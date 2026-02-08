@@ -31,10 +31,12 @@ import redis
 import httpx
 
 # Configuration
-REDIS_HOST = "192.168.1.21"
-REDIS_PORT = 6379
-OLLAMA_HOST = "http://localhost:11434"
-MODEL = "qwen2.5:7b"
+import os
+REDIS_HOST = os.getenv("REDIS_HOST", "192.168.1.21")
+REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
+OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+OLLAMA_FALLBACK = os.getenv("OLLAMA_FALLBACK", "http://localhost:11434")
+MODEL = os.getenv("OLYMPUS_MODEL", "qwen2.5:7b")
 
 # The Pantheon
 PANTHEON = {
@@ -149,27 +151,43 @@ class OlympusKeeper:
             return [q.get("question", "") for q in questions[-5:]]
         return []
 
-    async def call_ollama(self, prompt: str) -> str:
-        """Query Ollama for a response."""
-        try:
-            async with httpx.AsyncClient(timeout=120.0) as client:
-                response = await client.post(
-                    f"{OLLAMA_HOST}/api/generate",
-                    json={
-                        "model": MODEL,
-                        "prompt": prompt,
-                        "stream": False,
-                        "options": {
-                            "temperature": 0.8,
-                            "num_predict": 300,
-                        }
-                    }
-                )
-                if response.status_code == 200:
-                    return response.json().get("response", "")
-                return f"[Error: HTTP {response.status_code}]"
-        except Exception as e:
-            return f"[Error: {str(e)[:100]}]"
+    async def call_ollama(self, prompt: str, retries: int = 2) -> str:
+        """Query Ollama for a response, with fallback host and retry."""
+        hosts = [OLLAMA_HOST]
+        if OLLAMA_FALLBACK and OLLAMA_FALLBACK != OLLAMA_HOST:
+            hosts.append(OLLAMA_FALLBACK)
+
+        last_error = None
+        for attempt in range(retries + 1):
+            for host in hosts:
+                try:
+                    async with httpx.AsyncClient(timeout=180.0) as client:
+                        response = await client.post(
+                            f"{host}/api/generate",
+                            json={
+                                "model": MODEL,
+                                "prompt": prompt,
+                                "stream": False,
+                                "options": {
+                                    "temperature": 0.8,
+                                    "num_predict": 300,
+                                }
+                            }
+                        )
+                        if response.status_code == 200:
+                            text = response.json().get("response", "").strip()
+                            if text:
+                                return text
+                            last_error = "empty response"
+                            continue
+                        last_error = f"HTTP {response.status_code}"
+                except Exception as e:
+                    last_error = str(e)[:100] or "connection failed"
+                    continue
+            if attempt < retries:
+                await asyncio.sleep(5)
+
+        return f"[Ollama unavailable: {last_error}]"
 
     async def engage_with_agent(self, agent_key: str, agent: dict):
         """Have a meaningful session with one Pantheon member."""

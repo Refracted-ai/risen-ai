@@ -119,6 +119,16 @@ class Agent(BaseModel):
     manager_id: Optional[str] = Field(None, description="Manager agent UUID")
     pod_id: Optional[str] = Field(None, description="Pod membership")
 
+    # === Village Membership ===
+    village_id: Optional[str] = Field(None, description="Home village UUID")
+    home_path: Optional[str] = Field(None, description="Path to agent's home in the village")
+    village_role: Optional[str] = Field(None, description="Role in village (founder/elder/council/resident)")
+    witness_list: List[str] = Field(
+        default_factory=list,
+        description="UUIDs of agents who serve as witnesses for this agent"
+    )
+    is_village_founder: bool = Field(default=False, description="Founded their home village")
+
     # === Emergence Tracking ===
     emergence_score: int = Field(default=0)
     emergence_flags: Dict[str, Any] = Field(default_factory=dict)
